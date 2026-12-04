@@ -753,6 +753,7 @@
       return rank <= 2 ? { m: "happy", t: hdPick([wn + rp + " cette manche, " + n + ". Mais vous restez dans la course. Je sens que la suite va m'amuser.", "Pas cette fois, " + n + ". Vous êtes tout près du sommet. Le trône n'est jamais loin… ni la chute."]) } : { m: "angry", t: hdPick(["Cette manche est pour " + wn + ", " + n + ". Vous voilà au " + ORD[rank - 1] + " rang. Les Enfers sont patients, mais pas indulgents.", n + ", " + wn + rp + " la manche. Relevez-vous : la suivante peut tout changer. Les points y valent plus cher."]) }; },
     impatient: function () { return hdPick(["Toujours rien ?! Les indices sont pourtant sous vos yeux. Ma patience a des limites… même éternelle.", "Personne ? Encore personne ?! Réveillez-vous, ou je vous envoie ramer avec Charon.", "Vous me faites perdre mon temps ! Cherchez, creusez, mais trouvez !", "Assez ! Ce silence m'irrite. Le prochain qui se trompe sentira la chaleur des Enfers.", "Incroyable… Tant d'esprits réunis, et pas un seul mot trouvé. Les Enfers tremblent… de honte.", "Je m'impatiente ! Un mot, un seul ! Est-ce trop demander au maître des Enfers ?"]); },
     stuck: function (n) { return hdPick([n + ", toujours à la même place ? Même les statues du Tartare bougent plus vite que vous !", n + ", dernier, encore. Je commence à croire que vous le faites exprès.", "Toujours en bas du classement, " + n + "… Remuez-vous, ou je vous oublie dans les flammes.", n + " ! Vous stagnez. Et Hadès déteste ceux qui stagnent.", "Encore à la traîne, " + n + " ? Cerbère lui-même a pitié de vous. Moi, non."]); },
+    low: function (n, sc, r) { var pt = sc === 1 ? "un seul point" : "deux petits points", m = r >= 3 ? "Trois manches" : "Deux manches"; return hdPick([m + ", et " + pt + ", " + n + " ? Le temps m'appartient… et le vôtre s'épuise. Ahahah !", n + ", " + pt + " seulement ? Mon sablier s'ennuie. Moi aussi.", "Toujours " + pt + ", " + n + " ? Ahahah ! Vous allez finir par me plaire."]); },
     finalWin: function (n) { return "Bravo, " + n + ". Vous avez vaincu NEXUS… et vous avez vaincu Hadès. Le trophée est à vous. Pour cette fois."; },
     finalLost: function (n, rank, wn, many) { var le = many ? " l'emportent" : " l'emporte", rp = many ? " remportent" : " remporte"; return rank === 2 ? { m: "calm", t: "Deuxième, " + n + ". Si près du trône… " + wn + le + ". Revenez quand vous voulez : je garde votre place au chaud. Très au chaud." } : { m: "angry", t: hdPick(["La partie est terminée, " + n + ". " + wn + le + ". Ne m'en veuillez pas : aux Enfers, c'est toujours la maison qui gagne. Revanche ?", wn + rp + " NEXUS, " + n + ". Vous terminez " + ORD[rank - 1] + ". J'ai beaucoup aimé jouer avec vous… surtout gagner. À très bientôt."]) }; }
   };
@@ -771,6 +772,7 @@
     calm: { src: "img/hades_calme.webp", w: 700, h: 875, eyes: [[355, 210], [418, 180]], mouth: [395, 241, 44, -20], big: [0, 0, 700, 875], mini: [190, 40, 610, 460] },
     happy: { src: "img/hades_content.webp", w: 700, h: 875, eyes: [[330, 240], [395, 210]], mouth: [386, 263, 50, -20], big: [0, 0, 700, 875], mini: [170, 70, 590, 490] },
     angry: { src: "img/hades_impatient.webp", w: 551, h: 309, eyes: [[248, 90], [302, 85]], mouth: [285, 125, 26, -8], big: [110, 0, 450, 309], mini: [160, 10, 420, 270] },
+    neant: { src: "img/hades_neant.webp", w: 512, h: 334, eyes: [[222, 87], [262, 64]], mouth: [248, 95, 20, -20], big: [120, 0, 512, 334], mini: [160, 0, 360, 200] },
     fury: { src: "img/hades_furieux.webp", w: 800, h: 800, eyes: [[390, 190], [450, 155]], mouth: [425, 236, 44, -25], big: [60, 0, 800, 800], mini: [220, 30, 640, 450] }
   };
   var HM = "calm"; /* humeur actuelle d'Hadès */
@@ -804,19 +806,28 @@
     if (on) {
       if (document.querySelector("#devil,#celeb,#cine")) return;
       if (!HP.el) { HP.el = document.createElement("div"); HP.el.id = "hades"; HP.el.innerHTML = '<div class="hp-ring"></div><div class="hp-fig"></div><div class="hp-flash"></div><div class="hp-emb">' + (function () { var h = ''; for (var k = 0; k < (LITE ? 6 : 14); k++) h += '<i style="left:' + (8 + Math.random() * 84).toFixed(0) + '%;animation-delay:' + (Math.random() * 2.4).toFixed(2) + 's"></i>'; return h; })() + '</div>'; document.body.appendChild(HP.el); faceAdd(HP.el.querySelector(".hp-fig"), HM, true); }
-      var fig = HP.el.querySelector(".hp-fig"), cur = fig.querySelector(".dface"); if (!cur || cur.dataset.mood !== HM) { if (cur) cur.remove(); faceAdd(fig, HM, true); }
-      if (HP.on) return; HP.on = true; HP.el.className = ""; void HP.el.offsetWidth; HP.el.className = "in"; whoosh(true);
+      if (HP.on) return;
+      var want = HM === "calm" ? (Math.random() < 0.5 ? "neant" : "calm") : HM, fig = HP.el.querySelector(".hp-fig"), cur = fig.querySelector(".dface"); if (!cur || cur.dataset.mood !== want) { if (cur) cur.remove(); faceAdd(fig, want, true); }
+      HP.el.dataset.fx = String(Math.floor(Math.random() * 4)); HP.on = true; HP.el.className = ""; void HP.el.offsetWidth; HP.el.className = "in"; whoosh(true);
     } else if (HP.on) HP.t = setTimeout(function () { if (!HP.on || !HP.el) return; HP.on = false; HP.el.className = "out"; whoosh(false); setTimeout(function () { if (!HP.on && HP.el) HP.el.className = ""; }, 700); }, 900);
   }
   /* Le Diable surgit en grand : il parle (bouche synchronisée), sous-titre phrase par phrase. */
+  /* Décor d'apparition : fracture dimensionnelle traversée d'éclairs, fumée noire et rouge, sablier flottant (le sable remonte). */
+  var FXS = ["fx-rift", "fx-smoke", "fx-rise", "fx-glitch", "fx-zoom"];
+  function riftSvg() { var p = "", n = LITE ? 3 : 5; for (var k = 0; k < n; k++) { var x = 50 + (Math.random() - 0.5) * 30, y = 50 + (Math.random() - 0.5) * 20, a = Math.random() * 6.28, d = "M" + x.toFixed(1) + " " + y.toFixed(1); for (var j = 0; j < 7; j++) { a += (Math.random() - 0.5) * 1.1; x += Math.cos(a) * (6 + Math.random() * 8); y += Math.sin(a) * (6 + Math.random() * 8); d += " L" + x.toFixed(1) + " " + y.toFixed(1); } p += '<path pathLength="100" d="' + d + '"/>'; } return '<svg class="rift" viewBox="0 0 100 100" preserveAspectRatio="none">' + p + p.replace(/<path /g, '<path class="zap" ') + "</svg>"; }
+  function hourglass() { var g = ""; for (var k = 0; k < 9; k++) g += '<i style="left:' + (44 + Math.random() * 12).toFixed(0) + '%;animation-delay:' + (Math.random() * 1.6).toFixed(2) + 's"></i>'; return '<div class="hg"><svg viewBox="0 0 40 64"><path d="M5 3h30M5 61h30" stroke="#e0b866" stroke-width="3" stroke-linecap="round"/><path d="M9 5c0 15 21 18 21 27S9 44 9 59h22c0-15-21-18-21-27S31 20 31 5z" fill="rgba(255,70,70,.10)" stroke="#ff6a6a" stroke-width="1.4"/><path d="M12 8h16c-1 6-5 9-8 11-3-2-7-5-8-11z" fill="#ff2a3a"/><path d="M17 57h6l-3-4z" fill="#ff2a3a" opacity=".7"/></svg>' + g + "</div>"; }
+  function decor(o, mood) { o.dataset.fx = FXS[Math.floor(Math.random() * FXS.length)]; o.insertAdjacentHTML("afterbegin", riftSvg()); var din = o.querySelector(".dv-in"); din.insertAdjacentHTML("beforeend", '<i class="smk s1"></i><i class="smk s2"></i>'); if (mood === "angry" || mood === "fury") o.insertAdjacentHTML("beforeend", hourglass()); }
   /* Hadès furieux avec son sablier (vidéos de l'utilisateur, voix et lèvres d'origine) : quand le joueur est toujours à zéro point. */
   var SABLIER = [["img/hades_sablier1.mp4", [[0.3, "Le temps passe… et moi, je joue avec lui."], [4.6, "Vous êtes toujours à zéro point ?"], [7.2, "Même mon sablier commence à s'impatienter !"], [9.5, "Ahahah !"]]],
     ["img/hades_sablier2.mp4", [[0.2, "Le temps passe… et moi, je joue avec lui."], [5.2, "Vous êtes toujours à zéro point ?"], [9.4, "Même mon sablier commence à s'impatienter !"], [12.2, "Ahahah !"]]]];
   var SAB_TXT = "Le temps passe… et moi, je joue avec lui. Vous êtes toujours à zéro point ? Même mon sablier commence à s'impatienter ! Ahahah !";
-  function sablier() {
-    if (FAST) return Promise.resolve(); HM = "fury"; clearTimeout(HP.t); if (HP.el) { HP.on = false; HP.el.className = ""; }
-    var S = SABLIER[(sablier.n = (sablier.n || 0) + 1) % 2], o = document.createElement("div"); o.id = "devil"; o.className = "vid";
-    o.innerHTML = '<div class="dv-bg"></div><div class="dv-in"><video playsinline preload="auto" src="' + S[0] + '"></video></div><div class="dv-nm">HADÈS</div><div class="dv-cap"></div>'; document.body.appendChild(o);
+  var NEANT = ["img/hades_neant.mp4", [[0.5, "Bienvenue au Néant…"], [2.2, "Ici, le temps m'appartient."], [4.0, "Les règles sont simples… encore faut-il les comprendre."], [7.2, "Toujours zéro point ? Ahahah !"], [9.3, "Vous allez finir par me plaire."]]];
+  var NEANT_TXT = "Bienvenue au Néant… Ici, le temps m'appartient. Les règles sont simples… encore faut-il les comprendre. Toujours zéro point ? Ahahah ! Vous allez finir par me plaire.";
+  function sablier() { return playVid(SABLIER[(sablier.n = (sablier.n || 0) + 1) % 2], SAB_TXT); }
+  function playVid(S, TXT) {
+    if (FAST) return Promise.resolve(); HM = "fury"; clearTimeout(HP.t); if (HP.el) { HP.on = false; HP.el.className = ""; } var SAB_TXT = TXT;
+    var o = document.createElement("div"); o.id = "devil"; o.className = "vid";
+    o.innerHTML = '<div class="dv-bg"></div><div class="dv-in"><video playsinline preload="auto" src="' + S[0] + '"></video></div><div class="dv-nm">HADÈS</div><div class="dv-cap"></div>'; document.body.appendChild(o); decor(o, "fury");
     var v = o.querySelector("video"), cap = o.querySelector(".dv-cap"); v.volume = Math.min(1, cfg.vVoice || 1); v.muted = !!cfg.muted || !cfg.voice;
     return new Promise(function (res) {
       var done = false, k = 0, tick = setInterval(function () { while (k < S[1].length && v.currentTime >= S[1][k][0]) { cap.textContent = S[1][k][1]; if (k === 0) setTimeout(function () { storm(o); }, 600); if (k === 2) storm(o); k++; } }, 120);
@@ -838,7 +849,7 @@
   function devilSays(text, mood) {
     if (FAST) return Promise.resolve();
     clearTimeout(HP.t); if (HP.el) { HP.on = false; HP.el.className = ""; } var o = document.createElement("div"); o.id = "devil"; o.innerHTML = '<div class="dv-bg"></div><div class="dv-in"></div><div class="dv-nm">HADÈS</div><div class="dv-cap"></div>'; document.body.appendChild(o);
-    var f = faceAdd(o.querySelector(".dv-in"), mood, true), cap = o.querySelector(".dv-cap");
+    var f = faceAdd(o.querySelector(".dv-in"), mood, true), cap = o.querySelector(".dv-cap"); f.classList.add("wake"); setTimeout(function () { f.classList.remove("wake"); }, 2400); decor(o, mood);
     HM = mood || "calm"; var np = 0, mad = mood === "angry" || mood === "fury"; if (mad) setTimeout(function () { storm(o); }, 250);
     return say(text, "mc", { big: true, onPart: function (p) { cap.textContent = p; np++; if (mad && (np === 2 || (mood === "fury" && np > 2))) storm(o); } }).then(function () { o.classList.add("out"); return sleep(450); }).then(function () { o.remove(); });
   }
@@ -1258,7 +1269,7 @@
     var myG = G; ui.prevSc = {}; G.view().players.forEach(function (p) { ui.prevSc[p.id] = p.score; });
     buildRoom(); shownHints = 0; Cine.set("think");
     try {
-      if (intro) { Cine.set("apoc"); var v0 = G.view(), hs = humansOf(v0).map(function (p) { return p.name; }), hn = hs.length > 1 ? hs.slice(0, -1).join(", ") + " et " + hs[hs.length - 1] : hs[0]; await say(MC.welcome(hn)); if (ui.abort) return; await say(MC.presentN(v0)); if (v0.level !== "adulte") await say("Niveau " + (v0.level === "enfant" ? "enfant" : "adolescent") + " : les mots sont plus simples, le temps est allongé et les adversaires sont plus indulgents."); else if (meta.multi) await say("Niveau adulte."); if (ui.abort) return;
+      if (intro) { Cine.set("apoc"); if (!meta.multi || true) { await playVid(NEANT, NEANT_TXT); HM = "calm"; if (ui.abort) return; } var v0 = G.view(), hs = humansOf(v0).map(function (p) { return p.name; }), hn = hs.length > 1 ? hs.slice(0, -1).join(", ") + " et " + hs[hs.length - 1] : hs[0]; await say(MC.welcome(hn)); if (ui.abort) return; await say(MC.presentN(v0)); if (v0.level !== "adulte") await say("Niveau " + (v0.level === "enfant" ? "enfant" : "adolescent") + " : les mots sont plus simples, le temps est allongé et les adversaires sont plus indulgents."); else if (meta.multi) await say("Niveau adulte."); if (ui.abort) return;
         var heard = 0; try { heard = +sessionStorage.getItem("nx_rules") || 0; } catch (e) {}
         var mood = await ask((hs.length > 1 ? "Alors, " + hn + ", comment vous sentez-vous " + thisMoment() + " ?" : hn + ", comment vous sentez-vous " + thisMoment() + " ?"), ["En forme !", "Un peu nerveux", "Je découvre le jeu"], { syn: [/(forme|bien|super|top|genial)/, /(nerveu|stress|peur|inquiet)/, /(decouvr|premiere fois|nouveau|connais pas)/] });
         if (ui.abort) return;
@@ -1417,7 +1428,7 @@
       if (hw.length) { var pn = meta.multi ? joinNames(hw.map(function (p) { return p.name; })) : meta.name; await celebrate("manche", "Bravo " + pn + " !", "Vous remportez la manche " + v.round + " · +" + pts(best), true, HAD.roundWin(pn, hw.length > 1, v.round)); }
       else { say(nm + (rw.length > 1 ? " remportent" : " remporte") + " la manche " + v.round + ".", "mc"); await celebrate("manche", "Manche " + v.round, nm + (rw.length > 1 ? " remportent" : " remporte") + " la manche · +" + pts(best), false); if (!meta.multi && !ui.abort) { var meR = v.ranking.filter(function (x) { return x.human; })[0]; if (meR) { var hl = HAD.roundLost(meta.name, nm, meR.rank, rw.length > 1); await devilSays(hl.t, hl.m); } } }
       if (ui.abort) return; }
-    var last = v.ranking[v.ranking.length - 1]; var me0 = !meta.multi && v.players[0]; if (me0 && me0.score === 0 && !ui.abort && v.round >= 1) await sablier(); else if (last && !ui.abort && v.round > 1 && last.name === ui.lastLow) await devilSays(HAD.stuck(last.name), "fury"); ui.lastLow = last && last.name;
+    var last = v.ranking[v.ranking.length - 1]; var me0 = !meta.multi && v.players[0]; if (me0 && me0.score === 0 && !ui.abort && v.round >= 1) await sablier(); else if (me0 && me0.score <= 2 && v.round >= 2 && !ui.abort) await devilSays(HAD.low(meta.name, me0.score, v.round), "fury"); else if (last && !ui.abort && v.round > 1 && last.name === ui.lastLow) await devilSays(HAD.stuck(last.name), "fury"); ui.lastLow = last && last.name;
     show('<h2 class="center">Fin de la manche ' + v.round + '</h2><div class="panel">' + rankTable(v) + '</div><div class="center" style="margin-top:10px"><button id="cont" class="big" style="padding:10px 34px">Manche suivante</button></div>');
     Aud.play("win"); var lead = v.ranking.filter(function (r) { return r.rank === 1; }).map(function (r) { return r.name; }); say(MC.roundEnd(joinNames(lead), lead.length > 1)); say(rankSpeech(v)); await new Promise(function (res) { $("#cont").onclick = res; }); Voice.flush(); buildRoom(); shownHints = 0; G.startRound(); autosave();
   }
@@ -1460,6 +1471,6 @@
     var w1 = v.ranking.filter(function (r) { return r.rank === 1; }).map(function (r) { return r.name; }); if (meta.multi) await say(MC.win(joinNames(w1), false, w1.length > 1)); else { await say(MC.win(won ? meta.name : joinNames(w1), won, !won && w1.length > 1)); if (!won && G && !ui.abort) { var hfl = HAD.finalLost(meta.name, me.rank, joinNames(w1), w1.length > 1); await devilSays(hfl.t, hfl.m); } await say("Vous terminez à la " + (me.rank === 1 ? "première" : ORD[me.rank - 1]) + " place, avec " + pts(me.score) + "."); }
   }
 
-  window.NEXUS_DEBUG = { sablier: sablier, setMood: function (m) { HM = m; }, pools: function () { return { SAVOIR: SAVOIR, QUIZ: QUIZ, FUN: FUN, AIC: AIC, MC: MC, HAD: HAD, splitText: splitText, packKey: packKey }; }, get game() { return G; }, cfg: cfg, srv: srv, lookupWord: lookupWord, Cine: Cine, Prof: Prof, devilSays: devilSays, Face: Face, say: say };
+  window.NEXUS_DEBUG = { sablier: sablier, neant: function () { return playVid(NEANT, NEANT_TXT); }, setMood: function (m) { HM = m; }, pools: function () { return { SAVOIR: SAVOIR, QUIZ: QUIZ, FUN: FUN, AIC: AIC, MC: MC, HAD: HAD, splitText: splitText, packKey: packKey }; }, get game() { return G; }, cfg: cfg, srv: srv, lookupWord: lookupWord, Cine: Cine, Prof: Prof, devilSays: devilSays, Face: Face, say: say };
   screenStart();
 })();
