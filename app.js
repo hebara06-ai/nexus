@@ -27,7 +27,7 @@
   setInterval(reprobe, 4000);
   var srvProbe = (location.protocol.indexOf("http") === 0 ? getJSON("/health").then(function (h) { srv.tts = !!h.tts; srv.stt = !!h.stt; srv.sem = !!h.sem; srv.mot = !!h.sem; }).catch(function () { srv.sem = true; srv.solo = true; }) : Promise.resolve())
     .then(function () { if (!srv.sem) return; return getJSON(srv.solo ? "semdata.json" : "/semdata").catch(function () { return getJSON("semdata.json"); }).then(function (d) { if (d && d.words) { NX.enableSem(d); } else srv.sem = false; }).catch(function () { srv.sem = false; }); })
-    .then(function () { srv.ready = true; if (srv.solo) setTimeout(loadLM, 8000); });
+    .then(function () { srv.ready = true; if (srv.solo) { loadPack(); setTimeout(loadLM, 8000); } });
 
   /* Vérifie / corrige un mot ou une expression. Aucune liste noire : tout mot du dictionnaire français est admis. */
   var THEMES = [["Tous les mots", []], ["Animaux", ["animal", "chien", "lion", "cheval", "loup"]], ["Oiseaux", ["oiseau", "aigle", "hibou", "moineau"]], ["Mer et vie marine", ["mer", "poisson", "requin", "baleine", "corail"]], ["Nature et verdure", ["forêt", "arbre", "herbe", "feuille", "jardin"]], ["Fleurs", ["fleur", "rose", "tulipe", "pétale"]], ["Architecture", ["architecture", "cathédrale", "pont", "colonne", "château"]], ["Sports", ["sport", "football", "tennis", "natation", "rugby"]], ["Musique", ["musique", "guitare", "piano", "opéra", "chanson"]], ["Religions", ["religion", "église", "mosquée", "prière", "dieu"]], ["Inventeurs et science", ["inventeur", "science", "électricité", "machine", "découverte"]], ["Peintres et art", ["peintre", "peinture", "tableau", "musée", "sculpture"]], ["Écrivains et livres", ["écrivain", "roman", "poème", "livre", "théâtre"]]];
@@ -253,7 +253,12 @@
     parts.forEach(function (p) { p = p.trim(); if (!p) return; if ((cur + " " + p).length < 190 && cur.length < 12) cur = (cur + " " + p).trim(); else { if (cur) out.push(cur); cur = p; } });
     if (cur) out.push(cur); return out;
   }
+  /* Pack de voix : les phrases du jeu enregistrées d'avance avec la vraie voix (Denise), pour jouer sans ordinateur. */
+  var PACK = null;
+  function packKey(t) { return String(t).replace(/\s+/g, " ").trim(); }
+  function loadPack() { if (PACK || !srv.solo) return; fetch("voix/index.json").then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { PACK = j; }).catch(function () {}); }
   function fetchBuf(who, text) {
+    if (!srv.tts) { var id = PACK && PACK[packKey(text)]; if (id == null) return Promise.reject(new Error("hors pack")); return fetch("voix/" + id + ".mp3").then(function (r) { if (!r.ok) throw new Error("pack"); return r.arrayBuffer(); }).then(function (ab) { return new Promise(function (res, rej) { Aud.ctx.decodeAudioData(ab, res, rej); }); }); }
     var p = fetch("/tts?v=" + who + (who === "mc" ? "&x=" + encodeURIComponent(cfg.edgeVoice || "") : "") + "&r=" + (cfg.rate || 1) + "&t=" + encodeURIComponent(text)).then(function (r) { if (!r.ok) throw new Error("tts"); return r.arrayBuffer(); })
       .then(function (ab) { return new Promise(function (res, rej) { Aud.ctx.decodeAudioData(ab, res, rej); }); });
     return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error("tts lent")); }, 15000); })]);
@@ -261,7 +266,7 @@
   function say(text, who, opt) {
     opt = opt || {}; who = who || "mc";
     if (opt.soft && Voice.pending > 0) return Promise.resolve();
-    Voice.pending++;
+    Voice.pending++; if (window.__sayLog) try { window.__sayLog(text, who); } catch (e) {}
     var gn = Voice.gen;
     var p = Voice.chain.then(function () { if (gn === Voice.gen && (!opt.alive || opt.alive())) return speakNow(text, who, opt); }).catch(function () {}).then(function () { Voice.pending--; });
     Voice.chain = p; return p;
@@ -270,23 +275,29 @@
   function hello() { var d = dayPart(); return d === "soir" || d === "nuit" ? "Bonsoir" : "Bonjour"; }
   function de(n) { return /^[aeiouyhàâäéèêëîïôöùûüœ]/i.test(String(n)) ? "d'" + n : "de " + n; }
   function thisMoment() { return { matin: "ce matin", aprem: "cet après-midi", soir: "ce soir", nuit: "en ce moment" }[dayPart()]; }
+  /* Une phrase avec la voix de la tablette (phrases absentes du pack de voix). */
+  function webSpeak(t, who) {
+    return new Promise(function (res) { if (!window.speechSynthesis) return res(); if (!Voice.ready) Voice.load(); var prof = NX.PROFILES[who] || { pitch: .85, rate: .95 }, u = new SpeechSynthesisUtterance(t), v = Voice.voiceFor(who), g = setTimeout(res, Math.max(1500, t.length * 90) + 3000);
+      if (v) u.voice = v; u.lang = "fr-FR"; u.pitch = who === "mc" ? .85 : prof.pitch; u.rate = Math.max(.6, Math.min(1.5, (who === "mc" ? .95 : prof.rate) * cfg.rate)); u.volume = cfg.vVoice; u.onend = u.onerror = function () { clearTimeout(g); res(); }; speechSynthesis.speak(u); });
+  }
   async function speakNow(text, who, opt) {
     var shown = who; if (cfg.oneVoice) who = "mc";
     var name = who === "mc" ? "Hadès" : (NX.PROFILES[who] ? NX.PROFILES[who].name : who);
     var subName = opt.name ? opt.name : shown === "mc" ? name : (NX.PROFILES[shown] ? NX.PROFILES[shown].name : shown), started = false;
     var devil = shown === "mc" && subName === "Hadès";
     function begin(part) { if (opt.onPart) try { opt.onPart(part); } catch (e) {} if (!opt.big) showSub(subName, part); if (devil) { if (!opt.big) miniFace(true); faceTalk(true); } if (!started) { started = true; markTalk(shown); if (opt.onStart) try { opt.onStart(); } catch (e) {} } }
-    Voice.skipFlag = false; var useTts = srv.tts && Aud.ctx && cfg.voice && !cfg.muted && !FAST;
+    Voice.skipFlag = false; var useTts = (srv.tts || PACK) && Aud.ctx && cfg.voice && !cfg.muted && !FAST;
     if (!useTts) begin(text);
     if (FAST) { await new Promise(function (r) { setTimeout(r, 15); }); hideSub(); markTalk(null); if (devil) { faceTalk(false); miniFace(false); } return; }
     var est = Math.max(900, text.length * 62 / (cfg.rate || 1));
     if (!cfg.voice || cfg.muted) { await new Promise(function (r) { setTimeout(r, opt.fast ? 700 : est * 0.7); }); hideSub(); markTalk(null); if (devil) { faceTalk(false); miniFace(false); } return; }
     Aud.setDuck(0.28);
     try {
-      if (srv.tts && Aud.ctx) {
-        var parts = splitText(text), bufs = parts.map(function (p) { return fetchBuf(who, p); });
+      if ((srv.tts || PACK) && Aud.ctx) {
+        var parts = splitText(text), bufs = parts.map(function (p) { var q = fetchBuf(who, p); q.catch(function () {}); return q; });
         for (var i = 0; i < parts.length && !Voice.skipFlag; i++) {
-          var buf = await bufs[i]; if (Voice.skipFlag) break; begin(parts[i]);
+          var buf = null; try { buf = await bufs[i]; } catch (e) { if (srv.tts) throw e; } if (Voice.skipFlag) break; begin(parts[i]);
+          if (!buf) { Voice.src = null; await webSpeak(parts[i], who); continue; }
           if (Aud.ctx.state !== "running") { try { await Promise.race([Aud.ctx.resume(), new Promise(function (r) { setTimeout(r, 800); })]); } catch (e) {} }
           await new Promise(function (res) { var s = Aud.ctx.createBufferSource(), done = false; function fin() { if (!done) { done = true; res(); } } s.buffer = buf; s.connect(Aud.voice); Voice.src = s; s.onended = fin; setTimeout(fin, buf.duration * 1000 + 1500); s.start(); });
           if (i < parts.length - 1 && !Voice.skipFlag) await new Promise(function (r) { setTimeout(r, opt.fast ? 150 : 380); });
@@ -739,6 +750,8 @@
     roundLost: function (n, wn, rank, many) { var rp = many ? " remportent" : " remporte";
       if (rank === 1) return { m: "calm", t: "Manche perdue, " + n + ", " + wn + rp + " celle-ci. Mais vous gardez le trône… pour l'instant." };
       return rank <= 2 ? { m: "happy", t: hdPick([wn + rp + " cette manche, " + n + ". Mais vous restez dans la course. Je sens que la suite va m'amuser.", "Pas cette fois, " + n + ". Vous êtes tout près du sommet. Le trône n'est jamais loin… ni la chute."]) } : { m: "angry", t: hdPick(["Cette manche est pour " + wn + ", " + n + ". Vous voilà au " + ORD[rank - 1] + " rang. Les Enfers sont patients, mais pas indulgents.", n + ", " + wn + rp + " la manche. Relevez-vous : la suivante peut tout changer. Les points y valent plus cher."]) }; },
+    impatient: function () { return hdPick(["Toujours rien ?! Les indices sont pourtant sous vos yeux. Ma patience a des limites… même éternelle.", "Personne ? Encore personne ?! Réveillez-vous, ou je vous envoie ramer avec Charon.", "Vous me faites perdre mon temps ! Cherchez, creusez, mais trouvez !", "Assez ! Ce silence m'irrite. Le prochain qui se trompe sentira la chaleur des Enfers.", "Incroyable… Tant d'esprits réunis, et pas un seul mot trouvé. Les Enfers tremblent… de honte.", "Je m'impatiente ! Un mot, un seul ! Est-ce trop demander au maître des Enfers ?"]); },
+    stuck: function (n) { return hdPick([n + ", toujours à la même place ? Même les statues du Tartare bougent plus vite que vous !", n + ", dernier, encore. Je commence à croire que vous le faites exprès.", "Toujours en bas du classement, " + n + "… Remuez-vous, ou je vous oublie dans les flammes.", n + " ! Vous stagnez. Et Hadès déteste ceux qui stagnent.", "Encore à la traîne, " + n + " ? Cerbère lui-même a pitié de vous. Moi, non."]); },
     finalWin: function (n) { return "Bravo, " + n + ". Vous avez vaincu NEXUS… et vous avez vaincu Hadès. Le trophée est à vous. Pour cette fois."; },
     finalLost: function (n, rank, wn, many) { var le = many ? " l'emportent" : " l'emporte", rp = many ? " remportent" : " remporte"; return rank === 2 ? { m: "calm", t: "Deuxième, " + n + ". Si près du trône… " + wn + le + ". Revenez quand vous voulez : je garde votre place au chaud. Très au chaud." } : { m: "angry", t: hdPick(["La partie est terminée, " + n + ". " + wn + le + ". Ne m'en veuillez pas : aux Enfers, c'est toujours la maison qui gagne. Revanche ?", wn + rp + " NEXUS, " + n + ". Vous terminez " + ORD[rank - 1] + ". J'ai beaucoup aimé jouer avec vous… surtout gagner. À très bientôt."]) }; }
   };
@@ -765,11 +778,11 @@
     Face.raf = 0; if (!Face.talk && Face.open < 0.02) { Face.open = 0; paint(); return; }
     Face.raf = requestAnimationFrame(faceLoop); var t = performance.now(); if (LITE && t - Face.last < 60) return; Face.last = t;
     var lvl = 0;
-    if (Face.talk && Aud.ctx && Aud.voice && srv.tts && cfg.voice && !cfg.muted) { if (!Face.an) { Face.an = Aud.ctx.createAnalyser(); Face.an.fftSize = 256; Aud.voice.connect(Face.an); Face.buf = new Float32Array(256); } Face.an.getFloatTimeDomainData(Face.buf); var s = 0; for (var i = 0; i < 256; i++) s += Face.buf[i] * Face.buf[i]; lvl = Math.min(1, Math.sqrt(s / 256) * 7); }
+    if (Face.talk && Aud.ctx && Aud.voice && (srv.tts || (PACK && Voice.src)) && cfg.voice && !cfg.muted) { if (!Face.an) { Face.an = Aud.ctx.createAnalyser(); Face.an.fftSize = 256; Aud.voice.connect(Face.an); Face.buf = new Float32Array(256); } Face.an.getFloatTimeDomainData(Face.buf); var s = 0; for (var i = 0; i < 256; i++) s += Face.buf[i] * Face.buf[i]; lvl = Math.min(1, Math.sqrt(s / 256) * 7); }
     else if (Face.talk) lvl = 0.35 + 0.35 * Math.sin(t / 90) * Math.sin(t / 37);
     Face.open += (lvl - Face.open) * (lvl > Face.open ? 0.6 : 0.3); paint();
   }
-  function paint() { var o = Math.max(0, Face.open); Face.list = Face.list.filter(function (f) { return f.isConnected; }); Face.list.forEach(function (f) { var m = f.querySelector(".dmouth"), im = f.querySelector(".dimg"); if (m) { m.style.transform = "translate(-50%,-30%) rotate(var(--rot)) scaleY(" + (0.08 + o * 1.1).toFixed(3) + ")"; m.style.opacity = o > 0.05 ? Math.min(0.95, 0.35 + o).toFixed(2) : "0"; } if (im) im.style.transform = "translateY(" + (o * 0.8).toFixed(2) + "%) rotate(" + (o * -0.6).toFixed(2) + "deg)"; f.classList.toggle("spk", o > 0.12); }); }
+  function paint() { var o = Math.max(0, Face.open); Face.list = Face.list.filter(function (f) { return f.isConnected; }); Face.list.forEach(function (f) { var m = f.querySelector(".dmouth"), im = f.querySelector(".dimg"); if (m) { m.style.transform = "translate(-50%,-30%) rotate(var(--rot)) scaleY(" + (0.08 + o * 1.45).toFixed(3) + ")"; m.style.opacity = o > 0.05 ? Math.min(0.95, 0.35 + o).toFixed(2) : "0"; } if (im) im.style.transform = "translateY(" + (o * 1.3).toFixed(2) + "%) rotate(" + (o * -0.9).toFixed(2) + "deg) scale(" + (1 + o * 0.012).toFixed(4) + ")"; f.classList.toggle("spk", o > 0.12); }); }
   function faceTalk(on) { Face.talk = on; if (!Face.raf) Face.raf = requestAnimationFrame(faceLoop); }
   function faceAdd(host, mood, big) { var d = document.createElement("div"); d.className = "dface" + (big ? " big" : ""); d.innerHTML = faceHtml(big ? DWIN.big : DWIN.mini); host.appendChild(d); Face.list.push(d); faceMood(d, mood); return d; }
   /* Petit visage à côté du sous-titre, visible quand le Diable parle. */
@@ -786,12 +799,22 @@
     } else if (HP.on) HP.t = setTimeout(function () { if (!HP.on || !HP.el) return; HP.on = false; HP.el.className = "out"; whoosh(false); setTimeout(function () { if (!HP.on && HP.el) HP.el.className = ""; }, 700); }, 900);
   }
   /* Le Diable surgit en grand : il parle (bouche synchronisée), sous-titre phrase par phrase. */
+  /* Colère d'Hadès : orage plein écran (éclairs, flash, secousse) et tonnerre. */
+  function thunder() { try { var c = Cine.ctx || Aud.ctx, nz = Cine.noise; if (!c || !nz || cfg.muted) return; var t = c.currentTime;
+      var a = c.createBufferSource(), fa = c.createBiquadFilter(), ga = c.createGain(); a.buffer = nz; fa.type = "highpass"; fa.frequency.value = 1800; ga.gain.setValueAtTime(0.7 * cfg.vSfx, t); ga.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); a.connect(fa); fa.connect(ga); ga.connect(Aud.sfx); a.start(t); a.stop(t + 0.3);
+      var b = c.createBufferSource(), fb = c.createBiquadFilter(), gb = c.createGain(); b.buffer = nz; b.loop = true; fb.type = "lowpass"; fb.frequency.setValueAtTime(420, t); fb.frequency.exponentialRampToValueAtTime(90, t + 2.6); gb.gain.setValueAtTime(0.0001, t); gb.gain.exponentialRampToValueAtTime(1.1 * cfg.vSfx, t + 0.12); gb.gain.setValueAtTime(0.9 * cfg.vSfx, t + 0.6); gb.gain.exponentialRampToValueAtTime(0.0001, t + 2.9); b.connect(fb); fb.connect(gb); gb.connect(Aud.sfx); b.start(t + 0.05); b.stop(t + 3); Cine.boom(); } catch (e) {} }
+  function storm(host) {
+    if (FAST) return; host = host || document.body; var o = document.createElement("div"); o.className = "storm"; document.body.appendChild(o); setTimeout(function () { o.remove(); }, 1400);
+    strike(host, null); setTimeout(function () { strike(host, null); }, 260); if (!LITE) setTimeout(function () { strike(host, null); }, 520);
+    document.body.classList.remove("quake"); void document.body.offsetWidth; document.body.classList.add("quake"); setTimeout(function () { document.body.classList.remove("quake"); }, 700);
+    thunder(); vib([60, 40, 120]);
+  }
   function devilSays(text, mood) {
     if (FAST) return Promise.resolve();
     clearTimeout(HP.t); if (HP.el) { HP.on = false; HP.el.className = ""; } var o = document.createElement("div"); o.id = "devil"; o.innerHTML = '<div class="dv-bg"></div><div class="dv-in"></div><div class="dv-nm">HADÈS</div><div class="dv-cap"></div>'; document.body.appendChild(o);
     var f = faceAdd(o.querySelector(".dv-in"), mood, true), cap = o.querySelector(".dv-cap");
-    if (mood === "angry") setTimeout(function () { strike(o, null); }, 300);
-    return say(text, "mc", { big: true, onPart: function (p) { cap.textContent = p; } }).then(function () { o.classList.add("out"); return sleep(450); }).then(function () { o.remove(); });
+    var np = 0; if (mood === "angry") setTimeout(function () { storm(o); }, 250);
+    return say(text, "mc", { big: true, onPart: function (p) { cap.textContent = p; np++; if (mood === "angry" && np === 2) storm(o); } }).then(function () { o.classList.add("out"); return sleep(450); }).then(function () { o.remove(); });
   }
 
   /* ================= CÉLÉBRATION : trophée, confettis, « Bravo » ================= */
@@ -1335,6 +1358,7 @@
     var ids = Object.keys(r.guesses).map(Number);
     for (var i = 0; i < ids.length; i++) { var id = ids[i], ok = r.winners.indexOf(id) >= 0, d = document.createElement("div"); d.className = ok ? "ok" : ""; d.innerHTML = avatarHtml(v.players[id]) + "<small>" + esc(v.players[id].name) + "</small><b>" + esc(r.guesses[id] || "— aucune —") + "</b>"; $("#rv").appendChild(d); fitLine(d.querySelector("b")); Aud.play(ok ? "hit" : "tick"); if (ok) { vib([50, 30, 80]); var rc = d.getBoundingClientRect(); sparks(rc.left + rc.width / 2, rc.top + 20, 18); } logLine(v.players[id].name + " répond « " + (r.guesses[id] || "—") + " »" + (ok ? " ✔" : "")); await sleep(650); }
     await sleep(500); var g = v.players[r.giverId];
+    meta.nf = r.found ? 0 : (meta.nf || 0) + 1;
     if (r.found) {
       var wn = r.winners.map(function (i) { return v.players[i].name; }), names = joinNames(wn), humanWon = !meta.multi && r.winners.indexOf(0) >= 0;
       if (humanWon) { meta.evt.found++; if (r.phase === 1) meta.evt.found1 = true; Prof.award("first"); if (r.phase === 1) Prof.award("flash"); var hf = HAD.found(meta.name, r.phase); await devilSays(hf.t + " " + MC.foundYou(r.gains[0]), hf.m); var tk = aiTalker(v, r.giverId); if (tk && Math.random() < 0.6) await say(pick(["Bien joué, " + meta.name + ". Je l'avais sur le bout de la langue !", "Chapeau, " + meta.name + ". Vous me battez sur ce coup-là.", "Bravo " + meta.name + " ! La prochaine fois, je serai plus rapide.", "Hmm. " + meta.name + " est en grande forme. Méfiance, tout le monde."]), tk.prof); } else { await say(MC.found(names, wn.length)); if (!meta.multi && r.guesses[0] && r.giverId !== 0) { var hm = HAD.miss(meta.name, true); await devilSays(hm.t, hm.m); } }
@@ -1349,6 +1373,7 @@
   async function stepTurnEnd() {
     var v = refresh(), r = v.lastResult; stopTimer(); setInput(false);
     var g = v.players[r.giverId], rows = v.players.map(function (p) { return r.gains[p.id] ? "<tr><td>" + esc(p.name) + "</td><td>+" + r.gains[p.id] + "</td></tr>" : ""; }).join("") || "<tr><td colspan=2 class=mut>Aucun point supplémentaire</td></tr>";
+    if (!r.found && meta.nf >= 2 && !r.ended && Math.random() < 0.75 && !ui.abort) await devilSays(HAD.impatient(), "angry");
     if (!meta.multi && r.giverId === 0 && !r.found) { meta.evt.kept = true; Prof.award("keeper"); }
     var box = $("#reveal"); box.className = "on";
     box.innerHTML += '<div class="center" style="margin-top:8px"><div class="mut">Le mot secret ' + esc(de(g.name)) + ' était</div><div class="big">' + esc(r.secret) + '</div><p class="mut" style="margin:2px">' + (r.found ? "Trouvé en phase " + r.phase : "Jamais trouvé") + ' · engagement vérifié : ' + (r.commitOk ? "oui" : "NON") + '</p><table style="max-width:300px;margin:0 auto">' + rows + '</table><p><button id="cont">Tour suivant</button></p></div>';
@@ -1366,6 +1391,7 @@
       if (hw.length) { var pn = meta.multi ? joinNames(hw.map(function (p) { return p.name; })) : meta.name; await celebrate("manche", "Bravo " + pn + " !", "Vous remportez la manche " + v.round + " · +" + pts(best), true, HAD.roundWin(pn, hw.length > 1, v.round)); }
       else { say(nm + (rw.length > 1 ? " remportent" : " remporte") + " la manche " + v.round + ".", "mc"); await celebrate("manche", "Manche " + v.round, nm + (rw.length > 1 ? " remportent" : " remporte") + " la manche · +" + pts(best), false); if (!meta.multi && !ui.abort) { var meR = v.ranking.filter(function (x) { return x.human; })[0]; if (meR) { var hl = HAD.roundLost(meta.name, nm, meR.rank, rw.length > 1); await devilSays(hl.t, hl.m); } } }
       if (ui.abort) return; }
+    var last = v.ranking[v.ranking.length - 1]; if (last && !ui.abort && v.round > 1 && last.name === ui.lastLow) await devilSays(HAD.stuck(last.name), "angry"); ui.lastLow = last && last.name;
     show('<h2 class="center">Fin de la manche ' + v.round + '</h2><div class="panel">' + rankTable(v) + '</div><div class="center" style="margin-top:10px"><button id="cont" class="big" style="padding:10px 34px">Manche suivante</button></div>');
     Aud.play("win"); var lead = v.ranking.filter(function (r) { return r.rank === 1; }).map(function (r) { return r.name; }); say(MC.roundEnd(joinNames(lead), lead.length > 1)); say(rankSpeech(v)); await new Promise(function (res) { $("#cont").onclick = res; }); Voice.flush(); buildRoom(); shownHints = 0; G.startRound(); autosave();
   }
@@ -1408,6 +1434,6 @@
     var w1 = v.ranking.filter(function (r) { return r.rank === 1; }).map(function (r) { return r.name; }); if (meta.multi) await say(MC.win(joinNames(w1), false, w1.length > 1)); else { await say(MC.win(won ? meta.name : joinNames(w1), won, !won && w1.length > 1)); if (!won && G && !ui.abort) { var hfl = HAD.finalLost(meta.name, me.rank, joinNames(w1), w1.length > 1); await devilSays(hfl.t, hfl.m); } await say("Vous terminez à la " + (me.rank === 1 ? "première" : ORD[me.rank - 1]) + " place, avec " + pts(me.score) + "."); }
   }
 
-  window.NEXUS_DEBUG = { get game() { return G; }, cfg: cfg, srv: srv, lookupWord: lookupWord, Cine: Cine, Prof: Prof, devilSays: devilSays, Face: Face, say: say };
+  window.NEXUS_DEBUG = { pools: function () { return { SAVOIR: SAVOIR, QUIZ: QUIZ, FUN: FUN, AIC: AIC, MC: MC, HAD: HAD, splitText: splitText, packKey: packKey }; }, get game() { return G; }, cfg: cfg, srv: srv, lookupWord: lookupWord, Cine: Cine, Prof: Prof, devilSays: devilSays, Face: Face, say: say };
   screenStart();
 })();
