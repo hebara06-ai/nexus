@@ -481,6 +481,13 @@ button{text-align:center;line-height:1.2}
 .deyes.trk.stare i b:after{animation:none;transform:scaleX(.42);transition:transform .5s}
 .deyes.trk.stare i{background:radial-gradient(ellipse 66% 80% at 50% 50%,rgba(255,50,0,.62),rgba(255,0,0,0) 76%)}
 select{font-family:"Cormorant Garamond",Georgia,serif!important;font-weight:700;font-size:1.12rem;letter-spacing:.02em}
+/* --- accueil : tout le texte tient dans le cercle, proportionnel à sa taille --- */
+.intro{--D:min(92vw,92vh)}
+.intro h1{font-size:calc(var(--D) * .15);letter-spacing:.12em;padding-left:.12em}
+.intro .tag{font-size:calc(var(--D) * .045);letter-spacing:.34em;padding-left:.34em;margin-top:calc(var(--D) * .012)}
+.intro .motto{font-size:calc(var(--D) * .042);margin:calc(var(--D) * .035) 0 calc(var(--D) * .04);max-width:calc(var(--D) * .7)}
+.intro button{font-size:calc(var(--D) * .042);padding:calc(var(--D) * .018) calc(var(--D) * .075)}
+.intro .legal{position:absolute;left:0;right:0;bottom:6px;margin:0 auto;max-width:94%;font-size:.72rem}
 </style>
 </head>
 <body>
@@ -488,8 +495,8 @@ select{font-family:"Cormorant Garamond",Georgia,serif!important;font-weight:700;
 <div id="topbtn"><button class="ghost sm" id="btnMute">Son</button><button class="ghost sm" id="btnSet">Réglages</button></div>
 <div id="app"></div>
 <div id="subtitle"></div><div id="toast"></div><div id="flash"></div>
-<script src="lexicon.js?v=202612041435"></script>
-<script src="engine.js?v=202612041435"></script>
-<script src="app.js?v=202612041435"></script>
+<script src="lexicon.js?v=202612041602"></script>
+<script src="engine.js?v=202612041602"></script>
+<script src="app.js?v=202612041602"></script>
 </body>
 </html>

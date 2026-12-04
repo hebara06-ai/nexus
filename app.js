@@ -1234,7 +1234,7 @@
     } catch (e) { if (!ui.abort && G === myG) { console.error(e); alert("Erreur interne : " + e.message); toMenu(); } }
   }
   async function stepChoose() {
-    var v = refresh(), cols = ["#f4c542", "#e0584f", "#ff4d5e", "#3fbf8f", "#ff2054"];
+    var v = refresh(), cols = ["#f4c542", "#b79cf2", "#ff4d5e", "#3fbf8f", "#4a90f5"];
     Aud.play("env"); setInput(false); stopTimer(); var rv = $("#reveal");
     var todo = humansOf(v).filter(function (p) { return !p.hasSecret; });
     if (!todo.length) throw new Error("Aucun joueur à servir");
