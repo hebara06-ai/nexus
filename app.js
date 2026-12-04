@@ -35,7 +35,7 @@
   var LM = null;
   function loadLM() {
     if (LM) return LM;
-    LM = Promise.all([fetch("motlist.txt").then(function (r) { return r.text(); }), fetch("motvec.bin").then(function (r) { return r.arrayBuffer(); })]).then(function (x) {
+    LM = Promise.all([fetch("motlist.txt").then(function (r) { if (!r.ok) throw r.status; return r.text(); }), fetch("motvec.bin").then(function (r) { if (!r.ok) throw r.status; return r.arrayBuffer(); })]).then(function (x) {
       var words = x[0].split(/\r?\n/), n = words.length, D = 300, q = new Int8Array(x[1], 0, n * D), sc = new Float32Array(x[1].slice(n * D)), idx = {};
       for (var i = 0; i < n; i++) if (!(words[i] in idx)) idx[words[i]] = i;
       return { words: words, idx: idx, q: q, sc: sc, D: D };
@@ -47,7 +47,7 @@
   async function localMot(text) {
     var raw = text.replace(/\s+/g, " ").trim().slice(0, 80); if (/\d/.test(raw)) return { ok: false, msg: "Utilisez uniquement des lettres." };
     var toks = raw.toLowerCase().split(/[\s'’]+/).filter(Boolean); if (!toks.length) return null;
-    var M = await loadLM(), fixed = [], auto = false;
+    var M = await Promise.race([loadLM(), sleep(4000).then(function () { return null; })]), fixed = [], auto = false; if (!M) return null;
     for (var t = 0; t < toks.length; t++) {
       var w = toks[t]; if (!/^[a-zàâäçéèêëîïôöùûüÿœæ-]+$/.test(w)) return { ok: false, msg: "Utilisez uniquement des lettres." };
       if (w in M.idx || w.split("-").every(function (p) { return !p || p in M.idx || LSTOP[p]; }) || LSTOP[w]) { fixed.push(w); continue; }
@@ -293,8 +293,8 @@
         }
       } else if (window.speechSynthesis) { if (!Voice.ready) Voice.load();
         await new Promise(function (res) {
-          var parts = text.match(/[^.!?…]+[.!?…]*/g) || [text], idx = 0, guard = setTimeout(res, est * 2.5 + 4000), prof = NX.PROFILES[who] || { pitch: .85, rate: .95 };
-          (function next() { if (Voice.skipFlag || idx >= parts.length) { clearTimeout(guard); res(); return; } var u = new SpeechSynthesisUtterance(parts[idx++].trim()); u.lang = "fr-FR"; var v = Voice.voiceFor(who); if (v) u.voice = v; u.pitch = who === "mc" ? .85 : prof.pitch; u.rate = Math.max(.6, Math.min(1.5, (who === "mc" ? .95 : prof.rate) * cfg.rate)); u.volume = cfg.vVoice; u.onend = next; u.onerror = next; speechSynthesis.speak(u); })();
+          var parts = text.match(/[^.!?…]+[.!?…]*/g) || [text], idx = 0, dead = false, guard = setTimeout(function () { dead = true; try { speechSynthesis.cancel(); } catch (e) {} res(); }, est * 2.5 + 4000), prof = NX.PROFILES[who] || { pitch: .85, rate: .95 };
+          (function next() { if (dead) return; if (Voice.skipFlag || idx >= parts.length) { clearTimeout(guard); res(); return; } var u = new SpeechSynthesisUtterance(parts[idx++].trim()); u.lang = "fr-FR"; var v = Voice.voiceFor(who); if (v) u.voice = v; u.pitch = who === "mc" ? .85 : prof.pitch; u.rate = Math.max(.6, Math.min(1.5, (who === "mc" ? .95 : prof.rate) * cfg.rate)); u.volume = cfg.vVoice; u.onend = next; u.onerror = next; speechSynthesis.speak(u); })();
         });
       } else await new Promise(function (r) { setTimeout(r, est * 0.7); });
     } catch (e) { begin(text); await new Promise(function (r) { setTimeout(r, est * 0.5); }); }
@@ -314,7 +314,7 @@
   /* Sans le serveur du PC : dictée par la reconnaissance vocale de Chrome (fonctionne avec Internet). */
   var WebSR = window.SpeechRecognition || window.webkitSpeechRecognition;
   function sttOk() { return srv.stt || !!WebSR; }
-  function webHear(onLevel) { return new Promise(function (res) { var r = new WebSR(), done = false, txt = ""; r.lang = "fr-FR"; r.interimResults = false; r.maxAlternatives = 1; function fin() { if (done) return; done = true; res({ web: true, heard: !!txt, text: txt }); } r.onresult = function (e) { try { txt = e.results[0][0].transcript || ""; } catch (er) {} }; r.onend = fin; r.onerror = fin; Mic.stop = function () { try { r.stop(); } catch (e) {} }; try { r.start(); if (onLevel) onLevel(1); } catch (e) { fin(); } setTimeout(function () { try { r.stop(); } catch (e) {} }, 8000); }); }
+  function webHear(onLevel) { return new Promise(function (res) { var r = new WebSR(), done = false, txt = ""; r.lang = "fr-FR"; r.interimResults = false; r.maxAlternatives = 1; var err = ""; function fin() { if (done) return; done = true; if (err === "not-allowed" || err === "service-not-allowed") toast("Autorisez le micro pour Chrome (icône du cadenas)"); else if (err === "network") toast("La dictée demande Internet"); res({ web: true, heard: !!txt, text: txt }); } r.onresult = function (e) { try { txt = e.results[0][0].transcript || ""; } catch (er) {} }; r.onend = fin; r.onerror = function (e) { err = e && e.error || ""; fin(); }; setTimeout(fin, 11000); Mic.stop = function () { try { r.stop(); } catch (e) {} }; try { r.start(); if (onLevel) onLevel(1); } catch (e) { fin(); } setTimeout(function () { try { r.stop(); } catch (e) {} }, 8000); }); }
   function sttOf(r) { return r.web ? Promise.resolve({ libre: r.text, mot: r.text }) : fetch("/stt", { method: "POST", body: r.pcm.buffer }).then(function (x) { return x.json(); }); }
   async function recordWord(onLevel) {
     if (!srv.stt && WebSR) return webHear(onLevel);
@@ -924,9 +924,9 @@
     var f = APP.firstChild; if (!f || document.body.classList.contains("inroom") || f.querySelector(".intro")) { if (f && f.style) f.style.zoom = ""; return; }
     f.style.zoom = ""; var H = innerHeight - 22, h = f.offsetHeight; if (!h) return;
     var z = Math.min(innerWidth < 500 ? 1.08 : 1.42, H / h), de = document.documentElement; if (z < 1.03) return;
-    for (var k = 0; k < 4; k++) { f.style.zoom = z.toFixed(3); var sh = de.scrollHeight; if (sh <= innerHeight + 1) break; z = z * innerHeight / sh * 0.985; if (z < 1.03) { f.style.zoom = ""; return; } }
+    for (var k = 0; k < 4; k++) { f.style.zoom = z.toFixed(3); var sh = de.scrollHeight; if (sh <= innerHeight + 1 && f.scrollWidth <= f.clientWidth + 1) break; if (sh <= innerHeight + 1) sh = innerHeight * 1.05; z = z * innerHeight / sh * 0.985; if (z < 1.03) { f.style.zoom = ""; return; } }
   }
-  var fitT = 0; addEventListener("resize", function () { clearTimeout(fitT); fitT = setTimeout(fitScreen, 250); });
+  var fitT = 0; addEventListener("resize", function () { var a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return; clearTimeout(fitT); fitT = setTimeout(fitScreen, 250); });
   /* Regard d'Hadès : les yeux suivent le doigt, fixent le joueur, puis scrutent la pièce (saccades). */
   (function () {
     var last = null;
@@ -934,13 +934,14 @@
     function lookAt(x, y) { var d = document.querySelector(".deyes"); if (!d) return; var r = d.getBoundingClientRect(), dx = (x - (r.left + r.width / 2)) / (innerWidth / 2), dy = (y - (r.top + r.height / 2)) / (innerHeight / 1.6); apply(Math.max(-1, Math.min(1, dx)) * 50, Math.max(-1, Math.min(1, dy)) * 16, false); }
     document.addEventListener("pointerdown", function (e) { last = { x: e.clientX, y: e.clientY }; lookAt(last.x, last.y); }, true);
     (function tick() {
+      if (document.hidden) { setTimeout(tick, 3000); return; }
       if (document.querySelector(".deyes")) { var r = Math.random(); if (r < 0.4) apply(0, 4, true); else if (r < 0.6 && last) lookAt(last.x, last.y); else apply((Math.random() * 2 - 1) * 50, (Math.random() * 2 - 1) * 14, false); }
       setTimeout(tick, 650 + Math.random() * 2100);
     })();
   })();
   function clearTicker() { if (ui.ticker) { clearInterval(ui.ticker); ui.ticker = null; } }
   function toMenu() { ui.abort = true; ui.pending = null; clearTicker(); try { stopTimer(); } catch (e) {} document.body.classList.remove("urgent"); if (Mic.on && Mic.stop) Mic.stop(); Voice.flush(); var ak = $("#ask"); if (ak) ak.remove(); hideSub(); Cine.set("menu"); G = null; screenMenu(); }
-  function needSrv(cb) { srvProbe.then(cb); }
+  function needSrv(cb) { var t = setTimeout(function () { toast("Chargement…"); }, 1500); Promise.race([srvProbe, sleep(9000)]).then(function () { clearTimeout(t); cb(); }); }
 
   /* ================= ÉCRANS ================= */
   function screenStart() {
@@ -1148,7 +1149,7 @@
     show('<div id="room"><div id="hud" class="panel"><span title="Manche"><i class="lb">Manche </i><b id="hR"></b></span><span title="Tour"><i class="lb">Tour </i><b id="hT"></b></span><span title="Phase"><i class="lb">Phase </i><b id="hP"></b></span><span title="Indices"><i class="lb">Indices </i><b id="hH"></b></span><div class="bar"><i id="hB" style="width:0"></i></div><div id="timer">—</div><button class="ghost sm" id="hRank">Classement</button><button class="ghost sm" id="hQuit">Menu</button></div>' +
       '<div id="players"></div><div id="priv">—</div><div id="mid"><div id="board"><div class="col" id="c1"></div><div class="col" id="c2"></div><div class="col" id="c3"></div></div><div id="side" class="panel"><h3>Journal</h3><div class="log" id="log"></div></div><div id="reveal"></div></div>' +
       '<div id="inputBar"><div class="row"><input id="inp" type="text" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="" disabled><button id="send" disabled>Valider</button><button id="mic" class="ghost" disabled>Micro</button><button id="jok" class="jkbtn" style="display:none">🃏 Joker</button></div><div class="msg" id="msg"></div><div class="chips" id="chips"></div></div></div>');
-    document.body.classList.add("inroom"); prevScores = {};
+    document.body.classList.add("inroom"); fitScreen(); prevScores = {};
     ["btnFs", "btnMus", "btnSet"].forEach(function (id) { var src = $("#" + id), b = src.cloneNode(true); b.id = "h" + id; b.className = "ghost sm ic"; b.onclick = src.onclick; $("#hud").appendChild(b); });
     $("#hRank").onclick = showRanking; $("#hQuit").onclick = function () { if (confirm("Retourner au menu ? La partie est sauvegardée au début de chaque tour.")) toMenu(); };
     $("#inp").onkeydown = function (e) { if (e.key === "Enter") submitInput(); }; $("#send").onclick = submitInput; $("#mic").onclick = dictate;
