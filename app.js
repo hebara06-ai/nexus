@@ -816,33 +816,35 @@
   var FXS = ["fx-rift", "fx-smoke", "fx-rise", "fx-glitch", "fx-zoom"];
   function riftSvg() { var p = "", n = LITE ? 3 : 5; for (var k = 0; k < n; k++) { var x = 50 + (Math.random() - 0.5) * 30, y = 50 + (Math.random() - 0.5) * 20, a = Math.random() * 6.28, d = "M" + x.toFixed(1) + " " + y.toFixed(1); for (var j = 0; j < 7; j++) { a += (Math.random() - 0.5) * 1.1; x += Math.cos(a) * (6 + Math.random() * 8); y += Math.sin(a) * (6 + Math.random() * 8); d += " L" + x.toFixed(1) + " " + y.toFixed(1); } p += '<path pathLength="100" d="' + d + '"/>'; } return '<svg class="rift" viewBox="0 0 100 100" preserveAspectRatio="none">' + p + p.replace(/<path /g, '<path class="zap" ') + "</svg>"; }
   function hourglass() { var g = ""; for (var k = 0; k < 9; k++) g += '<i style="left:' + (44 + Math.random() * 12).toFixed(0) + '%;animation-delay:' + (Math.random() * 1.6).toFixed(2) + 's"></i>'; return '<div class="hg"><svg viewBox="0 0 40 64"><path d="M5 3h30M5 61h30" stroke="#e0b866" stroke-width="3" stroke-linecap="round"/><path d="M9 5c0 15 21 18 21 27S9 44 9 59h22c0-15-21-18-21-27S31 20 31 5z" fill="rgba(255,70,70,.10)" stroke="#ff6a6a" stroke-width="1.4"/><path d="M12 8h16c-1 6-5 9-8 11-3-2-7-5-8-11z" fill="#ff2a3a"/><path d="M17 57h6l-3-4z" fill="#ff2a3a" opacity=".7"/></svg>' + g + "</div>"; }
-  function decor(o, mood) { o.dataset.fx = FXS[Math.floor(Math.random() * FXS.length)]; o.insertAdjacentHTML("afterbegin", riftSvg()); var din = o.querySelector(".dv-in"); din.insertAdjacentHTML("beforeend", '<i class="smk s1"></i><i class="smk s2"></i>'); if (mood === "angry" || mood === "fury") o.insertAdjacentHTML("beforeend", hourglass()); }
+  function decor(o, mood) { var L = LITE ? FXS.filter(function (f) { return f !== "fx-smoke"; }) : FXS, i; do { i = Math.floor(Math.random() * L.length); } while (L[i] === decor.last && L.length > 1); o.dataset.fx = decor.last = L[i]; o.insertAdjacentHTML("afterbegin", riftSvg()); var din = o.querySelector(".dv-in"); din.insertAdjacentHTML("beforeend", '<i class="smk s1"></i><i class="smk s2"></i>'); if (mood === "angry" || mood === "fury") o.insertAdjacentHTML("beforeend", hourglass()); }
   /* Hadès furieux avec son sablier (vidéos de l'utilisateur, voix et lèvres d'origine) : quand le joueur est toujours à zéro point. */
   var SABLIER = [["img/hades_sablier1.mp4", [[0.3, "Le temps passe… et moi, je joue avec lui."], [4.6, "Vous êtes toujours à zéro point ?"], [7.2, "Même mon sablier commence à s'impatienter !"], [9.5, "Ahahah !"]]],
     ["img/hades_sablier2.mp4", [[0.2, "Le temps passe… et moi, je joue avec lui."], [5.2, "Vous êtes toujours à zéro point ?"], [9.4, "Même mon sablier commence à s'impatienter !"], [12.2, "Ahahah !"]]]];
   var SAB_TXT = "Le temps passe… et moi, je joue avec lui. Vous êtes toujours à zéro point ? Même mon sablier commence à s'impatienter ! Ahahah !";
   var NEANT = ["img/hades_neant.mp4", [[0.5, "Bienvenue au Néant…"], [2.2, "Ici, le temps m'appartient."], [4.0, "Les règles sont simples… encore faut-il les comprendre."], [7.2, "Toujours zéro point ? Ahahah !"], [9.3, "Vous allez finir par me plaire."]]];
   var NEANT_TXT = "Bienvenue au Néant… Ici, le temps m'appartient. Les règles sont simples… encore faut-il les comprendre. Toujours zéro point ? Ahahah ! Vous allez finir par me plaire.";
-  function sablier() { return playVid(SABLIER[(sablier.n = (sablier.n || 0) + 1) % 2], SAB_TXT); }
+  function preVid(u) { if (!preVid[u]) { preVid[u] = 1; try { fetch(u).catch(function () {}); } catch (e) {} } }
+  function sablier() { var S = SABLIER[(sablier.n = (sablier.n || 0) + 1) % 2]; preVid(SABLIER[(sablier.n + 1) % 2][0]); return playVid(S, SAB_TXT); }
   function playVid(S, TXT) {
     if (FAST) return Promise.resolve(); HM = "fury"; clearTimeout(HP.t); if (HP.el) { HP.on = false; HP.el.className = ""; } var SAB_TXT = TXT;
     var o = document.createElement("div"); o.id = "devil"; o.className = "vid";
-    o.innerHTML = '<div class="dv-bg"></div><div class="dv-in"><video playsinline preload="auto" src="' + S[0] + '"></video></div><div class="dv-nm">HADÈS</div><div class="dv-cap"></div>'; document.body.appendChild(o); decor(o, "fury");
+    o.innerHTML = '<div class="dv-bg"></div><div class="dv-in"><video playsinline preload="auto" src="' + S[0] + '"></video></div><div class="dv-nm">HADÈS</div><div class="dv-cap"></div>'; document.body.appendChild(o); decor(o, "vid");
     var v = o.querySelector("video"), cap = o.querySelector(".dv-cap"); v.volume = Math.min(1, cfg.vVoice || 1); v.muted = !!cfg.muted || !cfg.voice;
     return new Promise(function (res) {
-      var done = false, k = 0, tick = setInterval(function () { while (k < S[1].length && v.currentTime >= S[1][k][0]) { cap.textContent = S[1][k][1]; if (k === 0) setTimeout(function () { storm(o); }, 600); if (k === 2) storm(o); k++; } }, 120);
-      function fin() { if (done) return; done = true; clearInterval(tick); Aud.setDuck(1); o.classList.add("out"); setTimeout(function () { o.remove(); res(); }, 450); }
-      Aud.setDuck(0.15); v.onended = fin; v.onerror = function () { clearInterval(tick); o.remove(); done = true; devilSays(SAB_TXT, "fury").then(res); };
-      setTimeout(fin, 20000); var pl = v.play(); if (pl && pl.catch) pl.catch(function () { v.muted = true; v.play().catch(function () {}); say(SAB_TXT, "mc", { big: true }); });
+      var done = false, k = 0, tick = setInterval(function () { if (ui.abort && G === null) return fin(); while (k < S[1].length && v.currentTime >= S[1][k][0]) { cap.textContent = S[1][k][1]; if (k === 0) setTimeout(function () { storm(o); }, 600); if (k === 2) storm(o); k++; } }, 120);
+      function rel() { try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {} }
+      function fin() { if (done) return; done = true; clearInterval(tick); Aud.setDuck(1); o.classList.add("out"); setTimeout(rel, 440); setTimeout(function () { o.remove(); res(); }, 450); }
+      Aud.setDuck(0.15); v.onended = fin; v.onerror = function () { if (done) return; done = true; clearInterval(tick); Aud.setDuck(1); rel(); o.remove(); devilSays(SAB_TXT, "fury").then(res); }; v.onended = fin; o._fin = fin;
+      setTimeout(fin, 20000); var pl = v.play(); if (pl && pl.catch) pl.catch(function () { v.muted = true; v.play().catch(function () {}); say(SAB_TXT, "mc", { big: true, onPart: function (p) { cap.textContent = p; } }).then(fin); });
     });
   }
   /* Colère d'Hadès : orage plein écran (éclairs, flash, secousse) et tonnerre. */
-  function thunder() { try { var c = Cine.ctx || Aud.ctx, nz = Cine.noise; if (!c || !nz || cfg.muted) return; var t = c.currentTime;
-      var a = c.createBufferSource(), fa = c.createBiquadFilter(), ga = c.createGain(); a.buffer = nz; fa.type = "highpass"; fa.frequency.value = 1800; ga.gain.setValueAtTime(0.7 * cfg.vSfx, t); ga.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); a.connect(fa); fa.connect(ga); ga.connect(Aud.sfx); a.start(t); a.stop(t + 0.3);
-      var b = c.createBufferSource(), fb = c.createBiquadFilter(), gb = c.createGain(); b.buffer = nz; b.loop = true; fb.type = "lowpass"; fb.frequency.setValueAtTime(420, t); fb.frequency.exponentialRampToValueAtTime(90, t + 2.6); gb.gain.setValueAtTime(0.0001, t); gb.gain.exponentialRampToValueAtTime(1.1 * cfg.vSfx, t + 0.12); gb.gain.setValueAtTime(0.9 * cfg.vSfx, t + 0.6); gb.gain.exponentialRampToValueAtTime(0.0001, t + 2.9); b.connect(fb); fb.connect(gb); gb.connect(Aud.sfx); b.start(t + 0.05); b.stop(t + 3); Cine.boom(); } catch (e) {} }
+  function thunder() { try { var c = Cine.ctx || Aud.ctx, nz = Cine.noise; if (!c || !nz || cfg.muted) return; var t = c.currentTime, dk = (Face.talk || document.querySelector("#devil.vid")) ? 0.4 : 1;
+      var a = c.createBufferSource(), fa = c.createBiquadFilter(), ga = c.createGain(); a.buffer = nz; fa.type = "highpass"; fa.frequency.value = 1800; ga.gain.setValueAtTime(0.7 * cfg.vSfx * dk, t); ga.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); a.connect(fa); fa.connect(ga); ga.connect(Aud.sfx); a.start(t); a.stop(t + 0.3);
+      var b = c.createBufferSource(), fb = c.createBiquadFilter(), gb = c.createGain(); b.buffer = nz; b.loop = true; fb.type = "lowpass"; fb.frequency.setValueAtTime(420, t); fb.frequency.exponentialRampToValueAtTime(90, t + 2.6); gb.gain.setValueAtTime(0.0001, t); gb.gain.exponentialRampToValueAtTime(1.1 * cfg.vSfx * dk, t + 0.12); gb.gain.setValueAtTime(0.9 * cfg.vSfx * dk, t + 0.6); gb.gain.exponentialRampToValueAtTime(0.0001, t + 2.9); b.connect(fb); fb.connect(gb); gb.connect(Aud.sfx); b.start(t + 0.05); b.stop(t + 3); Cine.boom(); } catch (e) {} }
   function storm(host) {
     if (FAST) return; host = host || document.body; var o = document.createElement("div"); o.className = "storm"; document.body.appendChild(o); setTimeout(function () { o.remove(); }, 1400);
-    strike(host, null); setTimeout(function () { strike(host, null); }, 260); if (!LITE) setTimeout(function () { strike(host, null); }, 520);
+    var ey = host.querySelector && host.querySelector(".dface"); strike(host, ey); setTimeout(function () { strike(host, ey); }, 260); if (!LITE) setTimeout(function () { strike(host, ey); }, 520);
     document.body.classList.remove("quake"); void document.body.offsetWidth; document.body.classList.add("quake"); setTimeout(function () { document.body.classList.remove("quake"); }, 700);
     thunder(); vib([60, 40, 120]);
   }
@@ -1000,7 +1002,7 @@
     })();
   })();
   function clearTicker() { if (ui.ticker) { clearInterval(ui.ticker); ui.ticker = null; } }
-  function toMenu() { ui.abort = true; ui.pending = null; clearTicker(); try { stopTimer(); } catch (e) {} document.body.classList.remove("urgent"); if (Mic.on && Mic.stop) Mic.stop(); Voice.flush(); var ak = $("#ask"); if (ak) ak.remove(); hideSub(); Cine.set("menu"); G = null; screenMenu(); }
+  function toMenu() { ui.abort = true; ui.pending = null; clearTicker(); try { stopTimer(); } catch (e) {} document.body.classList.remove("urgent"); if (Mic.on && Mic.stop) Mic.stop(); Voice.flush(); var dv = document.querySelector("#devil.vid"); if (dv && dv._fin) dv._fin(); var ak = $("#ask"); if (ak) ak.remove(); hideSub(); Cine.set("menu"); G = null; screenMenu(); }
   function needSrv(cb) { var t = setTimeout(function () { toast("Chargement…"); }, 1500); Promise.race([srvProbe, sleep(9000)]).then(function () { clearTimeout(t); cb(); }); }
 
   /* ================= ÉCRANS ================= */
@@ -1029,7 +1031,7 @@
     show('<h2 class="center">Succès & progression</h2><div class="panel center"><div>Niveau <b class="gold">' + Prof.lvl() + '</b> · ' + Prof.d.xp + ' XP · ' + Prof.d.games + ' parties · ' + Prof.d.wins + ' victoires · série ' + Prof.d.streak + ' j</div><div style="margin:10px 0">' + BADGES.map(function (b) { var got = Prof.d.badges.indexOf(b[0]) >= 0; return '<span class="badge ' + (got ? "" : "lock") + '" title="' + esc(b[2] + " — " + b[3]) + '">' + b[1] + "</span>"; }).join("") + '</div><div class="mut" style="font-size:.85rem">' + BADGES.map(function (b) { return (Prof.d.badges.indexOf(b[0]) >= 0 ? "✔ " : "○ ") + b[2] + " : " + b[3]; }).join("<br>") + '</div></div><div class="center" style="margin-top:10px"><button id="back">Retour</button></div>');
     $("#back").onclick = screenMenu;
   }
-  function screenSetup() {
+  function screenSetup() { preVid(NEANT[0]);
     var sel = { mode: "solo", diff: "intermediaire", timing: "fidele", theme: 0, total: 8, nh: 4, names: LS.get("nexus_names", ["", "", "", "", "", "", "", ""]), kid: [false, false, false, false, false, false, false, false], age: [10, 10, 10, 10, 10, 10, 10, 10] };
     function grab() { var p = $("#pname"); if (p) cfg.name = p.value; document.querySelectorAll(".hn").forEach(function (e, i) { sel.names[i] = e.value; }); document.querySelectorAll(".hk").forEach(function (e, i) { sel.kid[i] = e.value === "k"; }); document.querySelectorAll(".ha").forEach(function (e) { var n = parseInt(e.value, 10), i = +e.dataset.i; if (n && !isNaN(i)) sel.age[i] = n; }); }
     function levelOf() { var n = sel.mode === "famille" ? sel.nh : 1, lv = "adulte"; for (var i = 0; i < n; i++) { var c = catOf(i); if (c === "enfant") return "enfant"; if (c === "ado") lv = "ado"; } return lv; }
@@ -1185,7 +1187,7 @@
 
   /* ================= PARTIE ================= */
   function humansOf(v) { return v.players.filter(function (p) { return p.human; }); }
-  function newGame(o) { ui.abort = false; G = NX.createGame(o); var v = G.view(); meta = { name: o.name || (o.names && o.names[0]) || "Joueur", mode: o.mode, multi: humansOf(v).length > 1, evt: { found1: false, kept: false, found: 0 } }; LS.set("nexus_save", null); runGame(true); }
+  function newGame(o) { ui.abort = false; preVid(NEANT[0]); preVid(SABLIER[((sablier.n || 0) + 1) % 2][0]); G = NX.createGame(o); var v = G.view(); meta = { name: o.name || (o.names && o.names[0]) || "Joueur", mode: o.mode, multi: humansOf(v).length > 1, evt: { found1: false, kept: false, found: 0 } }; LS.set("nexus_save", null); runGame(true); }
   function resumeGame(save) { try { ui.abort = false; G = NX.createGame(null, save.snap); G.rearm(); var v = G.view(); meta = { name: save.name, mode: save.mode, multi: humansOf(v).length > 1, evt: { found1: false, kept: false, found: 0 } }; runGame(false); } catch (e) { LS.set("nexus_save", null); alert("Sauvegarde illisible."); screenMenu(); } }
   function autosave() { var v = G.view(); LS.set("nexus_save", { snap: G.snapshot(), name: meta.name, mode: meta.mode, round: v.round, turn: v.turn + 1 }); }
   var HC = ["#c8102e", "#ff4d5e", "#e0584f", "#3fbf8f", "#ff2054", "#ff8fb1", "#ffb347", "#7bd88f"];
