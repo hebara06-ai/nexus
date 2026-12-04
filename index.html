@@ -365,7 +365,7 @@ html.lite .ltn path{filter:none;stroke-width:.8}
 #hades .hp-emb i{position:absolute;bottom:6%;width:6px;height:6px;border-radius:50%;background:#ffb347;box-shadow:0 0 8px #ff4a00;opacity:0}
 #hades.in .hp-emb i{animation:hpEmb 2.4s ease-out infinite}
 @keyframes hpEmb{0%{opacity:0;transform:translateY(0)}15%{opacity:1}100%{opacity:0;transform:translate(20px,-50vh)}}
-html:not(.lite) #hades.in .hp-fig .dimg img{animation:hpGl .9s steps(2) both,sway 6s ease-in-out .9s infinite}
+html:not(.lite) #hades.in .hp-fig .dimg img{animation:hpGl .9s steps(2) both}
 @keyframes hpGl{0%{filter:brightness(3) hue-rotate(-30deg)}50%{filter:brightness(1.6)}100%{filter:none}}
 html.lite #hades .hp-ring{box-shadow:none}
 #devil{position:fixed;inset:0;z-index:93;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#050103;animation:cbIn .45s ease-out both;pointer-events:none}
@@ -513,7 +513,7 @@ html:not(.lite) #devil .smk.s2{filter:blur(6px)}
 #devil .rift path.zap{stroke:#fff;stroke-width:.5;stroke-dasharray:9 91;stroke-dashoffset:100;animation:zap 1.6s 1s linear infinite;filter:drop-shadow(0 0 2px #ff4040)}
 @keyframes riftOpen{to{stroke-dashoffset:0}}
 @keyframes zap{0%{stroke-dashoffset:100;opacity:1}70%{opacity:1}100%{stroke-dashoffset:0;opacity:0}}
-#devil .dface.big .dimg img{animation:sway 5.5s ease-in-out infinite;transform-origin:55% 100%}
+#devil .dface.big .dsw{animation:sway 5.5s ease-in-out infinite;transform-origin:55% 100%}
 @keyframes sway{0%,100%{transform:skewX(0) scale(1.01)}50%{transform:skewX(-.7deg) scale(1.025) translateY(-.5%)}}
 #devil .dface.wake{animation:wake 1.8s ease-out both}
 @keyframes wake{0%{filter:brightness(.15) saturate(.4)}55%{filter:brightness(.6) saturate(.9)}100%{filter:none}}
@@ -536,12 +536,12 @@ html:not(.lite) #devil .smk.s2{filter:blur(6px)}
 #hades[data-fx="1"].in .hp-fig{animation:fxSmoke 1.1s ease-out both,hpFloat 4.5s ease-in-out 1.1s infinite}
 #hades[data-fx="2"].in .hp-fig{animation:fxGlitch .8s steps(8) both,hpFloat 4.5s ease-in-out .8s infinite}
 #hades[data-fx="3"].in .hp-fig{animation:fxZoom .9s cubic-bezier(.2,1.1,.3,1) both,hpFloat 4.5s ease-in-out .9s infinite}
-#hades.in .hp-fig .dimg img{animation:sway 6s ease-in-out infinite;transform-origin:55% 100%}
+#hades.in .hp-fig .dsw{animation:sway 6s ease-in-out infinite;transform-origin:55% 100%}
 /* --- Revue experte : fluidité tablette (lite) et fracture qui s'ouvre --- */
 #devil .dv-bg{inset:-12px}
 #devil .rift{z-index:1} #devil .dv-in{z-index:2}
-#devil:before{content:"";position:absolute;left:50%;top:6%;bottom:22%;width:4px;margin-left:-2px;z-index:1;pointer-events:none;background:linear-gradient(rgba(255,40,40,0),#ff2a2a 18%,#fff 50%,#ff2a2a 82%,rgba(255,40,40,0));box-shadow:0 0 22px 8px rgba(255,20,20,.55);opacity:0;animation:crack 1.1s cubic-bezier(.3,0,.2,1) forwards}
-@keyframes crack{0%{transform:scaleY(0);opacity:1}35%{transform:scaleY(1);opacity:1}100%{transform:scaleY(1) scaleX(70);opacity:0}}
+#devil:before{content:"";position:absolute;left:50%;top:6%;bottom:22%;width:4px;margin-left:-2px;z-index:1;pointer-events:none;background:linear-gradient(rgba(255,40,40,0),#ff2a2a 18%,#fff 50%,#ff2a2a 82%,rgba(255,40,40,0));box-shadow:0 0 22px 8px rgba(255,20,20,.55);opacity:0;animation:devCrack .7s cubic-bezier(.3,0,.2,1) forwards}
+@keyframes devCrack{0%{transform:scaleY(0);opacity:1}45%{transform:scaleY(1);opacity:1}100%{transform:scaleY(1) scaleX(3);opacity:0}}
 #devil[data-fx="fx-rift"] .dv-in{animation-delay:.35s}
 html.lite #devil .dv-in{-webkit-mask-image:none;mask-image:none}
 html.lite #devil .dv-in:after{content:"";position:absolute;inset:-2px;z-index:2;pointer-events:none;background:radial-gradient(ellipse 52% 52% at 50% 47%,rgba(5,1,3,0) 58%,rgba(5,1,3,.75) 80%,#050103 97%)}
@@ -571,6 +571,49 @@ html.lite #devil.full.lb .dv-in:after{background:none}
 #devil.full:before{z-index:3}
 #devil.full .rift{z-index:3;opacity:.85}
 @media (orientation:landscape){#devil.full .dv-cap{bottom:4%}#devil.full .dv-nm{bottom:calc(5% + 3.2em)}}
+/* --- Lisibilité en partie (demande de l'utilisateur) : textes un peu plus grands --- */
+.col h3{font-size:.9rem;letter-spacing:.12em;color:#d9c3a8}
+.hint .w{font-size:1.1rem}
+.hint .w em{font-size:1.02rem}
+.log{font-size:.98rem;color:#e6d3bd}
+#side h3{font-size:1.15rem}
+#priv{font-size:1.02rem}
+.pl .nm{font-size:.9rem}.pl .sc{font-size:1.15rem}.pl small{font-size:.74rem}
+/* ===== Revue des 6 agents : finition professionnelle ===== */
+.dface .dsw{position:absolute;left:0;top:0;width:100%;height:100%}
+/* Yeux : une lueur fine et rouge, plus des boules orange */
+.dface .dgl{width:3.6%;padding-top:3.6%}
+.dface.angry .dgl{width:4.6%;padding-top:4.6%}.dface.fury .dgl{width:5%;padding-top:5%}.dface.hot .dgl,.dface.flare .dgl{width:6%;padding-top:6%}
+#hades .dface .dgl{width:5.5%;padding-top:5.5%}#hades .dface.angry .dgl,#hades .dface.fury .dgl{width:7%;padding-top:7%}#hades .dface.hot .dgl,#hades .dface.flare .dgl{width:8.5%;padding-top:8.5%}
+html.lite .dface .dgl{background:radial-gradient(circle,rgba(255,120,90,.9) 0,rgba(255,20,10,.45) 32%,rgba(255,0,0,0) 68%)}
+/* Petite apparition : buste au bord fondu dans l'image, entrée douce, plus de carré, de boule de feu ni de trait */
+#hades .hp-fig{-webkit-mask-image:none!important;mask-image:none!important}
+#hades .hp-ring,#hades .hp-flash{display:none!important}
+html #hades.in .hp-fig,html #hades[data-fx].in .hp-fig{animation:hdIn .55s ease-out both,hdFloat 5s ease-in-out .55s infinite}
+html #hades.out .hp-fig{animation:hdOut .45s ease-in both}
+@keyframes hdIn{from{opacity:0;transform:translateY(6%) scale(.96)}to{opacity:1;transform:none}}
+@keyframes hdOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(4%)}}
+@keyframes hdFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5%)}}
+html.lite #hades.in .hp-fig,html.lite #hades[data-fx].in .hp-fig{animation:hdIn .55s ease-out both}
+html.lite #hades .dsw,html.lite #hades .hp-fig .dimg img{animation:none!important}
+html.lite #hades .hp-emb{display:none}
+#hades{perspective:none}
+body.inroom #hades{width:min(28vh,46vw);right:0;bottom:clamp(64px,9vh,110px)}
+/* Plein écran : éclairs discrets, pas de voile blanc */
+#devil.full .rift path.zap{stroke:#ffb0a0;stroke-width:.25}
+html.lite #devil .rift path{animation:none;stroke-dashoffset:0}
+html.lite #devil .rift path.zap{display:none}
+html.lite #devil.full.lb .dv-in{-webkit-mask-image:none;mask-image:none}
+html.lite #devil.full.lb .dv-in:after{background:linear-gradient(#050103,rgba(5,1,3,0) 16%,rgba(5,1,3,0) 82%,#050103)}
+/* Chiffres lisibles */
+table,.pl .sc,#hud,.hint .w em,#timer{font-variant-numeric:lining-nums tabular-nums}
+/* Fluidité tablette : seulement transform et opacity */
+.intro .rings i{width:90vmax;height:90vmax}
+@keyframes ring{0%{transform:translate(-50%,-50%) scale(0);opacity:.9}100%{transform:translate(-50%,-50%) scale(1);opacity:0}}
+html.lite .intro button{animation:tagin .8s 2.9s both}
+.ltn{background:rgba(255,215,220,.45);animation:ltnF2 .75s ease-out forwards}
+@keyframes ltnF2{0%{opacity:0}6%{opacity:1}12%{opacity:.12}18%{opacity:.8}40%{opacity:.15}100%{opacity:0}}
+html.lite .ltn path{filter:none;stroke-width:.8}
 </style>
 </head>
 <body>
@@ -578,8 +621,8 @@ html.lite #devil.full.lb .dv-in:after{background:none}
 <div id="topbtn"><button class="ghost sm" id="btnMute">Son</button><button class="ghost sm" id="btnSet">Réglages</button></div>
 <div id="app"></div>
 <div id="subtitle"></div><div id="toast"></div><div id="flash"></div>
-<script src="lexicon.js?v=202612041718"></script>
-<script src="engine.js?v=202612041718"></script>
-<script src="app.js?v=202612041718"></script>
+<script src="lexicon.js?v=202612041741"></script>
+<script src="engine.js?v=202612041741"></script>
+<script src="app.js?v=202612041741"></script>
 </body>
 </html>

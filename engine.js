@@ -350,6 +350,7 @@
       for (var i = 0; i < S.log.length; i++) { var e = S.log[i]; var h = cyrb53(prev + "|" + e.n + "|" + e.type + "|" + JSON.stringify(e.data)); if (e.prev !== prev || e.h !== h) return { ok: false, at: i }; prev = e.h; }
       return { ok: true, entries: S.log.length };
     };
+    G.extend = function (ms) { if (S.deadline && ms > 0) S.deadline += ms; };
     G.rearm = function () { if (S.state === "hints" && giver().human) setDeadline("hints"); else if (S.state === "guess" && hasHumanInvestigator()) setDeadline("guess"); };
     G.timersConfig = function () { return { hints: S.timers.hints, guess: S.timers.guess }; };
     /* Vue publique : jamais de secret avant révélation. */

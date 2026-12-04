@@ -16,6 +16,7 @@
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, FAST ? ms / 40 : ms); }); }
   function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function fmtSay(x) { return Math.round(x) + " pour cent"; }
   function fmt(x) { return (Math.round(x * 10) / 10).toFixed(1).replace(".", ",") + " %"; }
   function mmss(ms) { ms = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(ms / 60) + ":" + ("0" + (ms % 60)).slice(-2); }
   function vib(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
@@ -24,8 +25,10 @@
   var srv = { tts: false, stt: false, sem: false, mot: false, ready: false };
   function getJSON(u) { return fetch(u).then(function (r) { return r.json(); }); }
   function reprobe() { if (srv.solo || (srv.tts && srv.sem)) return; getJSON("/health").then(function (h) { var was = srv.tts; srv.tts = !!h.tts; srv.stt = !!h.stt; srv.mot = !!h.sem; if (h.sem && !NX.semMode()) return getJSON("/semdata").then(function (d) { if (d && d.words) { NX.enableSem(d); srv.sem = true; } }); if (!was && srv.tts) toast("Voix du maître du jeu connectée"); }).catch(function () {}); }
-  setInterval(reprobe, 4000);
-  var srvProbe = (location.protocol.indexOf("http") === 0 ? getJSON("/health").then(function (h) { srv.tts = !!h.tts; srv.stt = !!h.stt; srv.sem = !!h.sem; srv.mot = !!h.sem; }).catch(function () { srv.sem = true; srv.solo = true; }) : Promise.resolve())
+  var reprobeT = setInterval(function () { if (srv.solo) return clearInterval(reprobeT); reprobe(); }, 4000);
+  var ONLINE = /github\.io$/.test(location.hostname);
+  if (ONLINE && "serviceWorker" in navigator) addEventListener("load", function () { try { navigator.serviceWorker.register("sw.js"); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {} });
+  var srvProbe = (ONLINE ? (srv.sem = true, srv.solo = true, loadPack(), Promise.resolve()) : location.protocol.indexOf("http") === 0 ? Promise.race([getJSON("/health"), new Promise(function (_, j) { setTimeout(j, 3000); })]).then(function (h) { srv.tts = !!h.tts; srv.stt = !!h.stt; srv.sem = !!h.sem; srv.mot = !!h.sem; }).catch(function () { srv.sem = true; srv.solo = true; loadPack(); }) : Promise.resolve())
     .then(function () { if (!srv.sem) return; return getJSON(srv.solo ? "semdata.json" : "/semdata").catch(function () { return getJSON("semdata.json"); }).then(function (d) { if (d && d.words) { NX.enableSem(d); } else srv.sem = false; }).catch(function () { srv.sem = false; }); })
     .then(function () { srv.ready = true; if (srv.solo) { loadPack(); setTimeout(loadLM, 8000); } });
 
@@ -90,7 +93,7 @@
     init: function () {
       if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); return; }
       var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      this.ctx = new AC();
+      try { this.ctx = LITE ? new AC({ latencyHint: "playback" }) : new AC(); } catch (e) { this.ctx = new AC(); }
       var comp = this.ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 5; comp.connect(this.ctx.destination);
       this.master = this.ctx.createGain(); this.master.connect(comp);
       this.mus = this.ctx.createGain(); this.mus.connect(this.master); this.sfx = this.ctx.createGain(); this.sfx.connect(this.master); this.voice = this.ctx.createGain(); this.voice.connect(this.master);
@@ -241,7 +244,7 @@
     },
     voiceFor: function (who) { if (!this.list.length) return null; if (who === "mc") { var s = this.list.filter(function (v) { return v.name === cfg.mcVoice; })[0]; return s || this.list[0]; } return this.list[({ athena: 1, orion: 2, nova: 3, atlas: 4, sphinx: 5 })[who] % this.list.length || 0]; },
     gen: 0, flush: function () { this.gen++; this.skip(); },
-    skip: function () { this.skipFlag = true; if (this.src) { try { this.src.stop(); } catch (e) {} } if (window.speechSynthesis) speechSynthesis.cancel(); }
+    skip: function () { this.skipFlag = true; if (this.src) { try { this.src.stop(); } catch (e) {} } (this.srcs || []).forEach(function (x) { try { x.stop(); } catch (e) {} }); this.srcs = []; Face.tl = null; if (window.speechSynthesis) speechSynthesis.cancel(); }
   };
   if (window.speechSynthesis) { Voice.load(); speechSynthesis.onvoiceschanged = function () { Voice.load(); }; }
   var sub = $("#subtitle");
@@ -256,7 +259,25 @@
   /* Pack de voix : les phrases du jeu enregistrées d'avance avec la vraie voix (Denise), pour jouer sans ordinateur. */
   var PACK = null;
   function packKey(t) { return String(t).replace(/\s+/g, " ").trim(); }
-  function loadPack() { if (PACK || !srv.solo) return; fetch("voix/index.json").then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { PACK = j; }).catch(function () {}); }
+  var PACKP;
+  function loadPack(n) { if (PACK || !srv.solo || (PACKP && !n)) return PACKP; PACKP = fetch("voix/index.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { PACK = j; NORM = null; }).catch(function () { if ((n | 0) < 5) setTimeout(function () { loadPack((n | 0) + 1); }, 3000); }); return PACKP; }
+  /* Assemblage : une phrase absente du pack est reconstituée avec des morceaux de la vraie voix (nombres, prénoms, bouts de phrase),
+     enchaînés sans trou sur l'horloge audio. Plus de voix robot. */
+  var NORM = null, BUFC = {}, BUFN = [], SKIPW = {};
+  function skipNames() { SKIPW = {}; try { G.view().players.forEach(function (p) { normK(p.name).split(" ").forEach(function (w) { SKIPW[w] = 1; }); }); } catch (e) {} }
+  function normK(s) { return String(s).toLowerCase().replace(/[\u2019`]/g, "'").replace(/[«»"\u201c\u201d.,!?…:;()\u2013\u2014-]/g, " ").replace(/\s+/g, " ").trim(); }
+  function plan(part) { if (!PACK) return null; var id = PACK[packKey(part)]; if (id != null) return [id]; if (!NORM) { NORM = {}; for (var k in PACK) { var nk = normK(k); if (nk && NORM[nk] == null) NORM[nk] = PACK[k]; } }
+    var t = normK(part); if (!t) return []; t = t.split(" "); var n = t.length, best = [0], from = [], pid = [];
+    for (var b = 1; b <= n; b++) { best[b] = 1e9; for (var a = Math.max(0, b - 40); a < b; a++) { if (best[a] >= 1e9) continue; var c = t.slice(a, b).join(" "), hid = NORM[c], cost = hid != null ? 1 : (b - a === 1 && SKIPW[c] ? 0.5 : 1e9); if (best[a] + cost < best[b]) { best[b] = best[a] + cost; from[b] = a; pid[b] = hid; } } }
+    if (best[n] >= 1e9) { (window.__miss = window.__miss || []).push(part); return null; }
+    var out = []; for (var e = n; e > 0; e = from[e]) if (pid[e] != null) out.unshift(pid[e]);
+    return out; }
+  function envOf(b) { var d = b.getChannelData(0), h = Math.round(b.sampleRate * 0.02), n = Math.ceil(d.length / h), e = new Float32Array(n), mx = 1e-4, j, k; for (j = 0; j < n; j++) { var s2 = 0, a = j * h, z = Math.min(d.length, a + h); for (k = a; k < z; k += 4) s2 += d[k] * d[k]; e[j] = Math.sqrt(s2 * 4 / Math.max(1, z - a)); if (e[j] > mx) mx = e[j]; } for (j = 0; j < n; j++) e[j] = Math.min(1, e[j] / mx * 1.25); return e; }
+  function trimB(b) { var d = b.getChannelData(0), a = 0, e = d.length - 1, th = 0.008, sr = b.sampleRate; while (a < e && Math.abs(d[a]) < th) a++; while (e > a && Math.abs(d[e]) < th) e--; return { b: b, o: Math.max(0, a / sr - 0.03), d: Math.min(b.duration, (e - a) / sr + 0.1), env: envOf(b) }; }
+  function getBuf(id) { if (BUFC[id]) return BUFC[id]; var p = Promise.race([fetch("voix/" + id + ".mp3"), new Promise(function (_, j) { setTimeout(function () { j(new Error("lent")); }, 9000); })]).then(function (r) { if (!r.ok) throw new Error("pack"); return r.arrayBuffer(); }).then(function (ab) { return new Promise(function (res, rej) { Aud.ctx.decodeAudioData(ab, res, rej); }); }).then(trimB);
+    BUFC[id] = p; BUFN.push(id); if (BUFN.length > 70) delete BUFC[BUFN.shift()]; p.catch(function () { delete BUFC[id]; }); return p; }
+  function prefetch(text) { try { if (srv.tts || !PACK || !Aud.ctx || !cfg.voice || cfg.muted || FAST) return; splitText(text).slice(0, 2).forEach(function (pt) { var ids = plan(pt); if (ids) ids.forEach(getBuf); }); } catch (e) {} }
+  function heard() { var c = Aud.ctx; try { var o = c.getOutputTimestamp && c.getOutputTimestamp(); if (o && o.contextTime > 0) return o.contextTime; } catch (e) {} return c.currentTime - (c.baseLatency || 0.05) - (LITE ? 0.08 : 0.03); }
   function fetchBuf(who, text) {
     if (!srv.tts) { var id = PACK && PACK[packKey(text)]; if (id == null) return Promise.reject(new Error("hors pack")); return fetch("voix/" + id + ".mp3").then(function (r) { if (!r.ok) throw new Error("pack"); return r.arrayBuffer(); }).then(function (ab) { return new Promise(function (res, rej) { Aud.ctx.decodeAudioData(ab, res, rej); }); }); }
     var p = fetch("/tts?v=" + who + (who === "mc" ? "&x=" + encodeURIComponent(cfg.edgeVoice || "") : "") + "&r=" + (cfg.rate || 1) + "&t=" + encodeURIComponent(text)).then(function (r) { if (!r.ok) throw new Error("tts"); return r.arrayBuffer(); })
@@ -266,7 +287,7 @@
   function say(text, who, opt) {
     opt = opt || {}; who = who || "mc";
     if (opt.soft && Voice.pending > 0) return Promise.resolve();
-    Voice.pending++; if (window.__sayLog) try { window.__sayLog(text, who); } catch (e) {}
+    Voice.pending++; if (window.__sayLog) try { window.__sayLog(text, who); } catch (e) {} if (Voice.pending <= 2) prefetch(text);
     var gn = Voice.gen;
     var p = Voice.chain.then(function () { if (gn === Voice.gen && (!opt.alive || opt.alive())) return speakNow(text, who, opt); }).catch(function () {}).then(function () { Voice.pending--; });
     Voice.chain = p; return p;
@@ -286,7 +307,9 @@
     var subName = opt.name ? opt.name : shown === "mc" ? name : (NX.PROFILES[shown] ? NX.PROFILES[shown].name : shown), started = false;
     var devil = shown === "mc" && subName === "Hadès";
     function begin(part) { if (opt.onPart) try { opt.onPart(part); } catch (e) {} if (!opt.big) showSub(subName, part); if (devil) { if (!opt.big) miniFace(true); faceTalk(true); } if (!started) { started = true; markTalk(shown); if (opt.onStart) try { opt.onStart(); } catch (e) {} } }
-    Voice.skipFlag = false; var useTts = (srv.tts || PACK) && Aud.ctx && cfg.voice && !cfg.muted && !FAST;
+    Voice.skipFlag = false; if (srv.solo && !PACK && PACKP && !FAST) await Promise.race([PACKP, sleep(3000)]);
+    if (!srv.tts && PACK && Aud.ctx && cfg.voice && !cfg.muted && !FAST) return speakPack(text, who, opt, begin, devil);
+    var useTts = (srv.tts || PACK) && Aud.ctx && cfg.voice && !cfg.muted && !FAST;
     if (!useTts) begin(text);
     if (FAST) { await new Promise(function (r) { setTimeout(r, 15); }); hideSub(); markTalk(null); if (devil) { faceTalk(false); miniFace(false); } return; }
     var est = Math.max(900, text.length * 62 / (cfg.rate || 1));
@@ -310,6 +333,29 @@
       } else await new Promise(function (r) { setTimeout(r, est * 0.7); });
     } catch (e) { begin(text); await new Promise(function (r) { setTimeout(r, est * 0.5); }); }
     if (!started && !Voice.skipFlag) begin(text); Voice.src = null; if (devil) { faceTalk(false); miniFace(false); } if (!Voice.skipFlag && !opt.fast) await new Promise(function (r) { setTimeout(r, 450); }); Aud.setDuck(1); hideSub(); markTalk(null);
+  }
+  /* Voix du pack : chaque morceau est planifié sur l'horloge audio ; sous-titre et bouche démarrent quand le son est réellement entendu. */
+  async function speakPack(text, who, opt, begin, devil) {
+    var parts = splitText(text), plans = parts.map(plan), started = false;
+    function bufsOf(i) { return plans[i] ? Promise.race([Promise.all(plans[i].map(getBuf)), sleep(10000).then(function () { throw new Error("lent"); })]) : Promise.reject(new Error("hors pack")); }
+    var nextP = parts.length ? bufsOf(0) : null; if (nextP) nextP.catch(function () {});
+    if (devil && !opt.big) miniFace(true);
+    Aud.setDuck(0.28); Voice.srcs = [];
+    try { if (Aud.ctx.state !== "running") await Promise.race([Aud.ctx.resume(), sleep(800)]); } catch (e) {}
+    for (var i = 0; i < parts.length && !Voice.skipFlag; i++) {
+      var segs = null; try { segs = await nextP; } catch (e) { segs = null; }
+      if (i + 1 < parts.length) { nextP = bufsOf(i + 1); nextP.catch(function () {}); }
+      if (Voice.skipFlag) break;
+      if (!segs) { begin(parts[i]); started = true; if (cfg.robot) await webSpeak(parts[i], who); else await sleep(Math.max(1200, parts[i].length * 65)); continue; }
+      var c = Aud.ctx, t = c.currentTime + 0.06, tl = [];
+      segs.forEach(function (sg, k) { var x = c.createBufferSource(); x.buffer = sg.b; x.connect(Aud.voice); x.start(t, sg.o, sg.d); Voice.srcs.push(x); tl.push({ t0: t, o: sg.o, d: sg.d, env: sg.env }); t += sg.d + (k < segs.length - 1 ? 0.03 : 0); });
+      Face.tl = tl; var t0 = tl[0].t0, pi = parts[i];
+      await sleep(Math.max(0, (t0 - heard()) * 1000)); if (Voice.skipFlag) break; begin(pi); started = true; if (devil) faceTalk(true);
+      while (!Voice.skipFlag && heard() < t - 0.02) await sleep(60);
+      if (i < parts.length - 1 && !Voice.skipFlag) await sleep(opt.fast ? 90 : 200);
+    }
+    Face.tl = null; Voice.srcs = []; if (!started && !Voice.skipFlag) begin(text); if (devil) { faceTalk(false); miniFace(false); }
+    if (!Voice.skipFlag && !opt.fast) await sleep(350); Aud.setDuck(1); hideSub(); markTalk(null);
   }
   /* Préchauffage du cache de voix (les phrases fixes sont ensuite instantanées). */
   var warmed = false;
@@ -645,8 +691,8 @@
     roundStart: function (r) { return r === 1 ? "La première manche commence. Ouvrez votre enveloppe, et choisissez votre mot en secret." : r === 2 ? "La deuxième manche commence. Tous les points comptent désormais double." : "Troisième et dernière manche. Tous les points comptent triple. C'est maintenant que tout se joue."; },
     envelope: "Choisissez votre mot parmi ceux de votre enveloppe. Personne d'autre ne les voit.",
     turn: function (g, human, n) { return human ? pick(["C'est à vous, " + n + ". Votre mot secret est devant vous. Donnez vos indices.", n + ", c'est vous qui donnez les indices. Protégez votre secret."]) : pick([g + " donne les indices. Observez attentivement sa stratégie.", "À " + g + " de jouer. Quels indices allons-nous découvrir ?"]); },
-    hit: function (w, s) { return pick(["L'indice « " + w + " » atteint " + fmt(s) + ". Le seuil est franchi. Enquêteurs, à vous de jouer.", "« " + w + " » : " + fmt(s) + ". La phase d'indices est terminée."]); },
-    autoHint: function (w, s) { return "Le seuil n'a pas été atteint. Le système révèle un indice très proche : « " + w + " », à " + fmt(s) + "."; },
+    hit: function (w, s) { return pick(["L'indice atteint " + fmtSay(s) + ". Le seuil est franchi. Enquêteurs, à vous de jouer.", "Le seuil est franchi : " + fmtSay(s) + ". La phase d'indices est terminée."]); },
+    autoHint: function (w, s) { return "Le seuil n'a pas été atteint. Le système révèle un indice très proche, à " + fmtSay(s) + "."; },
     guessStart: function (t) { return "Les enquêteurs ont " + t + " pour répondre. Chaque réponse reste secrète jusqu'à la révélation."; },
     low: ["Il ne vous reste que quelques secondes.", "Votre temps est presque écoulé."],
     foundYou: function (p) { return pick(["Félicitations. Votre raisonnement vous rapproche de la victoire.", "Excellente déduction. Vous marquez " + p + (p > 1 ? " points." : " point.")]); },
@@ -713,12 +759,12 @@
     b.onclick = async function () {
       if (!G.canJoker(p.id)) return upd(); b.disabled = true; Voice.skip();
       var sc = G.view().players[p.id].score;
-      var i = await ask((meta.multi ? p.name + ", voulez-vous" : "Voulez-vous") + " vraiment acheter un joker ? Il vous coûtera deux points, il vous en restera " + (sc - NX.JOKER_COST) + ". En échange, vous recevrez en secret un indice tout proche du mot " + de(gname) + ".", ["Acheter le joker", "Renoncer"], { name: "Joker · " + NX.JOKER_COST + " points", cls: "joker", def: 1, syn: [/(achet|oui|je prends|vas y|go)/, / (renonce|renoncer|non|pas|annule) /] });
+      var jt0 = Date.now(); var i = await ask((meta.multi ? p.name + ", voulez-vous" : "Voulez-vous") + " vraiment acheter un joker ? Il vous coûtera deux points, il vous en restera " + (sc - NX.JOKER_COST) + ". En échange, vous recevrez en secret un indice tout proche du mot " + de(gname) + ".", ["Acheter le joker", "Renoncer"], { name: "Joker · " + NX.JOKER_COST + " points", cls: "joker", def: 1, syn: [/(achet|oui|je prends|vas y|go)/, / (renonce|renoncer|non|pas|annule) /] });
       if (!live()) return; if (i !== 0) { b.disabled = false; return upd(); }
       var r = G.buyJoker(p.id); G.takeJokerNews(); refresh();
       if (!r.ok) { if (!G.view().players[p.id].locked) setMsg("Joker indisponible pour ce tour.", true); return upd(); }
       upd(); b.style.display = "none"; logLine((meta.multi ? p.name + " achète" : "Vous achetez") + " un joker (−" + NX.JOKER_COST + " points).");
-      if (!meta.multi) await devilSays(HAD.joker(), "happy"); if (!live()) return; say(meta.multi ? HAD.joker() + " Regardez votre écran, en toute discrétion." : "Votre indice secret : « " + r.word + " », à " + fmt(r.s) + ". À vous de jouer.", "mc");
+      if (!live()) return; G.extend(Date.now() - jt0); startTimer(G.view().deadline, expirer); HM = "happy"; say(meta.multi ? HAD.joker() + " Regardez votre écran, en toute discrétion." : HAD.joker() + " Votre indice secret est sur votre écran, à " + fmtSay(r.s) + ". À vous de jouer.", "mc");
       await jokerCard(r.word, r.s, meta.multi ? p.name : "Pour vous"); if (!live()) return;
       setMsg("Votre joker : « " + r.word + " » (" + fmt(r.s) + "). Quel est le mot caché ?"); var i2 = $("#inp"); if (i2 && !i2.disabled && !FAST) i2.focus();
     };
@@ -731,7 +777,7 @@
   var HAD = {
     found: function (n, phase) { var h = hd(), wasL = h.sl, jk = hdJoker(); h.f++; h.sw++; h.sl = 0;
       if (jk) return { m: "happy", t: hdPick(["Trouvé, " + n + "… grâce à mon joker. Vous voyez ? Un marché avec Hadès finit toujours par payer. Pour moi aussi.", "Bravo, " + n + ". Deux points pour mon indice, et le mot est à vous. Je ne fais jamais de mauvaises affaires.", "Bien joué, " + n + ". Mon cadeau vous a servi. Souvenez-vous simplement… qu'aux Enfers, rien n'est gratuit."]) };
-      if (wasL >= 2) return { m: "angry", t: hdPick(["Enfin, " + n + " ! Je commençais à vous préparer une place au bord du Styx. Bravo, vous revenez de loin.", "Ah, " + n + " ! Après tant d'échecs, voilà enfin le bon mot. J'aime les joueurs qui ne lâchent rien.", "Trouvé ! " + n + ", vous remontez des Enfers. Peu de mortels y parviennent. Respect."]) };
+      if (wasL >= 2) return { m: "calm", t: hdPick(["Enfin, " + n + " ! Je commençais à vous préparer une place au bord du Styx. Bravo, vous revenez de loin.", "Ah, " + n + " ! Après tant d'échecs, voilà enfin le bon mot. J'aime les joueurs qui ne lâchent rien.", "Trouvé ! " + n + ", vous remontez des Enfers. Peu de mortels y parviennent. Respect."]) };
       if (h.sw >= 3) return { m: "fury", t: hdPick(["Encore vous, " + n + " ? " + h.sw + " mots trouvés d'affilée… Vous commencez sérieusement à m'agacer. C'est un compliment.", "Encore trouvé, " + n + ". Je vais devoir garder un œil sur vous. Les deux, même.", n + ", vous avez un talent insolent. Je déteste ça… et j'adore ça."]) };
       if (phase === 1) return { m: "angry", t: hdPick(["Grrr… Dès la première phase, " + n + " ! Vous lisez dans les mots comme je lis dans les âmes.", "Du premier coup, " + n + ". Même Cerbère n'aurait pas flairé ça aussi vite.", "Première phase, et c'est déjà trouvé. " + n + ", vous me plaisez de plus en plus."]) };
       return { m: "angry", t: hdPick(["Grrr… Trouvé. Vous me volez des points, " + n + ". Je déteste ça.", "Encore un mot qui m'échappe… Profitez-en, " + n + ", ça ne durera pas.", "Bravo, " + n + " ! Vous avez trouvé. Je dois l'admettre… c'était bien joué.", "Trouvé ! " + n + ", vous commencez sérieusement à m'inquiéter.", "Joli coup, " + n + ". Même moi, je n'aurais pas fait mieux… enfin, presque.", "Excellent, " + n + ". Le roi des Enfers vous salue. Ne vous y habituez pas."]) };
@@ -748,7 +794,7 @@
     joker: function () { return hdPick(["Marché conclu. Deux points pour moi, un secret pour vous.", "Un pacte avec Hadès… Excellent choix. Deux points de moins, une chance de plus.", "Vos deux points tombent dans mes coffres. Voici votre indice."]); },
     roundWin: function (pn, many, r) { var h = hd();
       if (h.m > h.f + 1) return "Bravo, " + pn + ". Vous avez gagné la manche " + r + ", malgré mes pièges. On ne vous enterre pas si facilement.";
-      return hdPick(["Grrr… Bravo, " + pn + ". La manche " + r + " est à vous. Je déteste perdre… mais je n'oublie jamais.", "Impossible… " + pn + ", vous avez gagné la manche " + r + ". Mes flammes vacillent. Profitez-en, ça ne durera pas.", "Bravo, " + pn + ". Vous avez gagné cette manche. Je vous observe… et j'aime ce que je vois.", "Bravo, " + pn + "… La manche " + r + " est à vous. Profitez-en… je reviendrai.", "Impressionnant, " + pn + ". Vous avez gagné la manche " + r + ". Même moi, je n'avais rien vu venir."]); },
+      return hdPick(["Grrr… Bravo, " + pn + ". La manche " + r + " est à vous. Je déteste perdre… mais je n'oublie jamais.", "Impossible… " + pn + ", vous avez gagné la manche " + r + ". Mes flammes vacillent. Profitez-en, ça ne durera pas.", "Bravo, " + pn + "… La manche " + r + " est à vous. Profitez-en… je reviendrai."]); },
     roundLost: function (n, wn, rank, many) { var rp = many ? " remportent" : " remporte";
       if (rank === 1) return { m: "happy", t: "Manche perdue, " + n + ", " + wn + rp + " celle-ci. Mais vous gardez le trône… pour l'instant." };
       return rank <= 2 ? { m: "happy", t: hdPick([wn + rp + " cette manche, " + n + ". Mais vous restez dans la course. Je sens que la suite va m'amuser.", "Pas cette fois, " + n + ". Vous êtes tout près du sommet. Le trône n'est jamais loin… ni la chute."]) } : { m: "happy", t: hdPick(["Cette manche est pour " + wn + ", " + n + ". Vous voilà au " + ORD[rank - 1] + " rang. Les Enfers sont patients, mais pas indulgents.", n + ", " + wn + rp + " la manche. Relevez-vous : la suivante peut tout changer. Les points y valent plus cher."]) }; },
@@ -757,7 +803,7 @@
     low: function (n, sc, r) { var pt = sc === 1 ? "un seul point" : "deux petits points", m = r >= 3 ? "Trois manches" : "Deux manches"; return hdPick([m + ", et " + pt + ", " + n + " ? Le temps m'appartient… et le vôtre s'épuise. Ahahah !", n + ", " + pt + " seulement ? Mon sablier s'ennuie. Moi aussi.", "Toujours " + pt + ", " + n + " ? Ahahah ! Vous allez finir par me plaire."]); },
     finalWin: function (n) { return "Non… NON ! " + n + ", vous avez vaincu NEXUS… et vous avez vaincu Hadès. Prenez ce trophée… et priez pour que je ne revienne jamais."; },
     tempt: function () { return hdPick(["Bloqué ? Mon joker vous tend les bras… Deux petits points, qu'est-ce que c'est, face à la victoire ?", "Un joker ? Allez… Un petit pacte avec Hadès. Vos points seront en sécurité… chez moi.", "Je sens que vous hésitez. Achetez mon joker. Vous ne le regretterez pas… enfin, pas tout de suite.", "Deux points, et je vous souffle un secret. Une affaire en or… pour moi."]); },
-    roundGo: function (r, lead) { if (r === 1) return hdPick(["Que le jeu commence. Vos points m'appartiennent déjà.", "Ouvrez l'enveloppe… et tremblez. Je vous regarde."]); return lead ? hdPick(["Vous êtes en tête… plus pour longtemps. Je déteste ça.", "En tête ? Grrr… Cette manche, je la reprends."]) : hdPick(["Vous êtes à la traîne… Ahahah ! Continuez comme ça.", "Derrière, encore ? J'adore. Les points comptent plus cher, maintenant… pour moi."]); },
+    roundGo: function (r, lead) { if (r === 1) return hdPick(["Que le jeu commence. Vos points m'appartiennent déjà.", "Choisissez bien… et tremblez. Je vous regarde."]); return lead ? hdPick(["Vous êtes en tête… plus pour longtemps. Je déteste ça.", "En tête ? Grrr… Cette manche, je la reprends."]) : hdPick(["Vous êtes à la traîne… Ahahah ! Continuez comme ça.", "Derrière, encore ? J'adore. Les points comptent plus cher, maintenant… pour moi."]); },
     finalLost: function (n, rank, wn, many) { var le = many ? " l'emportent" : " l'emporte", rp = many ? " remportent" : " remporte"; return rank === 2 ? { m: "happy", t: "Deuxième, " + n + ". Si près du trône… " + wn + le + ". Revenez quand vous voulez : je garde votre place au chaud. Très au chaud." } : { m: "happy", t: hdPick(["La partie est terminée, " + n + ". " + wn + le + ". Ne m'en veuillez pas : aux Enfers, c'est toujours la maison qui gagne. Revanche ?", wn + rp + " NEXUS, " + n + ". Vous terminez " + ORD[rank - 1] + ". J'ai beaucoup aimé jouer avec vous… surtout gagner. À très bientôt."]) }; }
   };
   /* Annonce les jokers achetés par les IA (coup de théâtre). */
@@ -772,12 +818,12 @@
   var DWIN = { mini: [130, 40, 530, 440], big: [0, 0, 586, 860] };
   /* Un portrait par humeur (images de l'utilisateur) : bleu = calme, rose = content, rouge = impatient, sablier = furieux. */
   var PORTS = {
-    calm: { src: "img/hades_calme.webp", w: 700, h: 875, eyes: [[355, 210], [418, 180]], mouth: [395, 241, 44, -20], big: [0, 0, 700, 875], mini: [190, 40, 610, 460], bg: "img/hades_calme_bg.webp" },
-    happy: { src: "img/hades_content.webp", w: 700, h: 875, eyes: [[330, 240], [395, 210]], mouth: [386, 263, 50, -20], big: [0, 0, 700, 875], mini: [170, 70, 590, 490], bg: "img/hades_content_bg.webp" },
-    angry: { src: "img/hades_impatient.webp", w: 551, h: 309, eyes: [[248, 90], [302, 85]], mouth: [285, 125, 26, -8], big: [110, 0, 450, 309], mini: [160, 10, 420, 270], bg: "img/hades_impatient_bg.webp" },
+    calm: { src: "img/hades_calme.webp", w: 700, h: 875, eyes: [[355, 210], [418, 180]], mouth: [395, 241, 44, -20], big: [0, 0, 700, 875], mini: [190, 40, 610, 460], bg: "img/hades_calme_bg.webp", bust: "img/hades_calme_buste.webp" },
+    happy: { src: "img/hades_content.webp", w: 700, h: 875, eyes: [[330, 240], [395, 210]], mouth: [386, 263, 50, -20], big: [0, 0, 700, 875], mini: [170, 70, 590, 490], bg: "img/hades_content_bg.webp", bust: "img/hades_content_buste.webp" },
+    angry: { src: "img/hades_impatient.webp", w: 551, h: 309, eyes: [[248, 90], [302, 85]], mouth: [285, 125, 26, -8], big: [110, 0, 450, 309], mini: [160, 10, 420, 270], bg: "img/hades_impatient_bg.webp", bust: "img/hades_impatient_buste.webp" },
     neant: { src: "img/hades_neant.webp", w: 512, h: 334, eyes: [[222, 87], [262, 64]], mouth: [248, 95, 20, -20], big: [120, 0, 512, 334], mini: [160, 0, 360, 200], bg: "img/hades_neant_bg.webp" },
-    neant2: { src: "img/hades_neant_mini.webp", w: 512, h: 334, eyes: [[222, 87], [262, 64]], mouth: [248, 95, 20, -20], big: [120, 0, 512, 334], mini: [160, 0, 360, 200], bg: "img/hades_neant_bg.webp" },
-    fury: { src: "img/hades_furieux.webp", w: 800, h: 800, eyes: [[390, 190], [450, 155]], mouth: [425, 236, 44, -25], big: [60, 0, 800, 800], mini: [220, 30, 640, 450], bg: "img/hades_furieux_bg.webp" }
+    neant2: { src: "img/hades_neant_mini.webp", w: 512, h: 334, eyes: [[222, 87], [262, 64]], mouth: [248, 95, 20, -20], big: [120, 0, 512, 334], mini: [160, 0, 360, 200], bg: "img/hades_neant_bg.webp", bust: "img/hades_neant_buste.webp" },
+    fury: { src: "img/hades_furieux.webp", w: 800, h: 800, eyes: [[390, 190], [450, 155]], mouth: [425, 236, 44, -25], big: [60, 0, 800, 800], mini: [220, 30, 640, 450], bg: "img/hades_furieux_bg.webp", bust: "img/hades_furieux_buste.webp" }
   };
   var HM = "calm"; /* humeur actuelle d'Hadès */
   function faceMood(el, mood) { if (!el) return; el.classList.remove("happy", "angry", "calm", "fury"); el.classList.add(mood || "calm"); if (mood === "fury") el.classList.add("angry"); }
@@ -786,22 +832,25 @@
     var inner = 'width:' + pc(DP.w, W) + ';height:' + pc(DP.h, H) + ';left:' + pc(-win[0], W) + ';top:' + pc(-win[1], H);
     var eye = function (e) { return '<i class="dgl" style="left:' + pc(e[0], DP.w) + ';top:' + pc(e[1], DP.h) + '"></i>'; };
     var m = DP.mouth;
-    return '<div class="dwin" style="padding-top:' + pc(H, W) + '"><div class="dimg" style="' + inner + '"><img src="' + DP.src + '" alt="" draggable="false">' + eye(DP.eyes[0]) + eye(DP.eyes[1]) +
-      '<i class="dmouth" style="left:' + pc(m[0], DP.w) + ';top:' + pc(m[1], DP.h) + ';width:' + pc(m[2], DP.w) + ';--rot:' + m[3] + 'deg"></i></div></div>';
+    return '<div class="dwin" style="padding-top:' + pc(H, W) + '"><div class="dimg" style="' + inner + '"><div class="dsw"><img src="' + DP.src + '" alt="" draggable="false">' + eye(DP.eyes[0]) + eye(DP.eyes[1]) +
+      '<i class="dmouth" style="left:' + pc(m[0], DP.w) + ';top:' + pc(m[1], DP.h) + ';width:' + pc(m[2], DP.w) + ';--rot:' + m[3] + 'deg"></i></div></div></div>';
   }
   function faceLoop() {
     Face.raf = 0; if (!Face.talk && Face.open < 0.02) { Face.open = 0; paint(); return; }
     Face.raf = requestAnimationFrame(faceLoop); var t = performance.now(); if (LITE && t - Face.last < 60) return; Face.last = t;
     var lvl = 0;
-    if (Face.talk && Aud.ctx && Aud.voice && (srv.tts || (PACK && Voice.src)) && cfg.voice && !cfg.muted) { if (!Face.an) { Face.an = Aud.ctx.createAnalyser(); Face.an.fftSize = 256; Aud.voice.connect(Face.an); Face.buf = new Float32Array(256); } Face.an.getFloatTimeDomainData(Face.buf); var s = 0; for (var i = 0; i < 256; i++) s += Face.buf[i] * Face.buf[i]; lvl = Math.min(1, Math.sqrt(s / 256) * 7); }
-    else if (Face.talk) lvl = 0.35 + 0.35 * Math.sin(t / 90) * Math.sin(t / 37);
+    if (Face.talk && Face.tl && Aud.ctx) { var hh = heard(); lvl = 0; for (var q = 0; q < Face.tl.length; q++) { var sg = Face.tl[q]; if (hh >= sg.t0 && hh < sg.t0 + sg.d) { var ix = Math.floor((hh - sg.t0 + sg.o) / 0.02); lvl = sg.env[ix] || 0; break; } } }
+    else if (Face.talk && Aud.ctx && Aud.voice && srv.tts && cfg.voice && !cfg.muted) { if (!Face.an) { Face.an = Aud.ctx.createAnalyser(); Face.an.fftSize = 256; Aud.voice.connect(Face.an); Face.buf = new Float32Array(256); } Face.an.getFloatTimeDomainData(Face.buf); var s = 0; for (var i = 0; i < 256; i++) s += Face.buf[i] * Face.buf[i]; lvl = Math.min(1, Math.sqrt(s / 256) * 7); }
+    else if (Face.talk && !Face.tl) lvl = 0.12 + 0.18 * Math.max(0, Math.sin(t / 70)) * (Math.sin(t / 410) > -0.3 ? 1 : 0);
     Face.open += (lvl - Face.open) * (lvl > Face.open ? 0.6 : 0.3); paint();
   }
   function paint() { var o = Math.max(0, Face.open); Face.list = Face.list.filter(function (f) { return f.isConnected; }); Face.list.forEach(function (f) { var m = f.querySelector(".dmouth"), im = f.querySelector(".dimg"); if (m) { m.style.transform = "translate(-50%,-30%) rotate(var(--rot)) scaleY(" + (0.08 + o * 1.45).toFixed(3) + ")"; m.style.opacity = o > 0.05 ? Math.min(0.95, 0.35 + o).toFixed(2) : "0"; } if (im) im.style.transform = "translateY(" + (o * 1.3).toFixed(2) + "%) rotate(" + (o * -0.9).toFixed(2) + "deg) scale(" + (1 + o * 0.012).toFixed(4) + ")"; f.classList.toggle("spk", o > 0.12); }); }
   function faceTalk(on) { Face.talk = on; if (!Face.raf) Face.raf = requestAnimationFrame(faceLoop); }
   /* Plein écran : on découpe le portrait au format exact de l'écran, centré sur son regard. Plus aucun bord visible. */
   function fullWin(P) { var A = innerWidth / Math.max(1, innerHeight), ex = (P.eyes[0][0] + P.eyes[1][0]) / 2, ey = (P.eyes[0][1] + P.eyes[1][1]) / 2, Ww = Math.min(P.w, P.h * A); if (Ww < P.w * 0.6) Ww = P.w * 0.6; var Hw = Math.min(P.h, Ww / A), cl = function (v, a, b) { return Math.max(a, Math.min(b, v)); }, x0 = cl(ex - Ww * 0.5, 0, P.w - Ww), y0 = cl(ey - Hw * 0.32, 0, P.h - Hw); return { win: [x0, y0, x0 + Ww, y0 + Hw], lb: Hw / Ww < 0.97 / A }; }
-  function faceAdd(host, mood, big, win) { var P = PORTS[mood] || PORTS.calm, d = document.createElement("div"); d.className = "dface" + (big ? " big" : ""); d.dataset.mood = mood || "calm"; d.innerHTML = faceHtml(win || (big ? P.big : P.mini), P); host.appendChild(d); Face.list.push(d); faceMood(d, mood); return d; }
+  function bustPort(P) { if (P._b) return P._b; var w = P.mini, k = 360 / (w[2] - w[0]), f = function (e) { return [(e[0] - w[0]) * k, (e[1] - w[1]) * k]; }, m = P.mouth, mm = f(m);
+    return P._b = { src: P.bust, w: 360, h: Math.round((w[3] - w[1]) * k), eyes: [f(P.eyes[0]), f(P.eyes[1])], mouth: [mm[0], mm[1], m[2] * k, m[3]] }; }
+  function faceAdd(host, mood, big, win) { var P0 = PORTS[mood] || PORTS.calm, P = !big && P0.bust ? bustPort(P0) : P0, d = document.createElement("div"); d.className = "dface" + (big ? " big" : ""); d.dataset.mood = mood || "calm"; d.innerHTML = faceHtml(win || (big ? P.big : P !== P0 ? [0, 0, P.w, P.h] : P.mini), P); host.appendChild(d); Face.list.push(d); faceMood(d, mood); return d; }
   /* Petit visage à côté du sous-titre, visible quand le Diable parle. */
   ["img/hades_calme.webp", "img/hades_content.webp", "img/hades_impatient.webp", "img/hades_furieux.webp", "img/diable_scene.webp"].forEach(function (u) { var im = new Image(); im.src = u; });
   /* Hadès apparaît en grand dès qu'il parle : téléportation (éclair, onde de feu, braises), puis il se dissout quand il se tait. */
@@ -810,19 +859,19 @@
   function miniFace(on) {
     clearTimeout(HP.t);
     if (on) {
-      if (document.querySelector("#devil,#celeb,#cine")) return;
-      if (!HP.el) { HP.el = document.createElement("div"); HP.el.id = "hades"; HP.el.innerHTML = '<div class="hp-ring"></div><div class="hp-fig"></div><div class="hp-flash"></div><div class="hp-emb">' + (function () { var h = ''; for (var k = 0; k < (LITE ? 6 : 14); k++) h += '<i style="left:' + (8 + Math.random() * 84).toFixed(0) + '%;animation-delay:' + (Math.random() * 2.4).toFixed(2) + 's"></i>'; return h; })() + '</div>'; document.body.appendChild(HP.el); faceAdd(HP.el.querySelector(".hp-fig"), HM, true); }
+      if (document.querySelector("#devil,#celeb,#cine,#ask")) return;
+      if (!HP.el) { HP.el = document.createElement("div"); HP.el.id = "hades"; HP.el.innerHTML = '<div class="hp-ring"></div><div class="hp-fig"></div><div class="hp-flash"></div><div class="hp-emb">' + (function () { var h = ''; for (var k = 0; k < (LITE ? 6 : 14); k++) h += '<i style="left:' + (8 + Math.random() * 84).toFixed(0) + '%;animation-delay:' + (Math.random() * 2.4).toFixed(2) + 's"></i>'; return h; })() + '</div>'; document.body.appendChild(HP.el); faceAdd(HP.el.querySelector(".hp-fig"), HM, false); }
       if (HP.on) return;
-      var want = HM === "calm" ? (Math.random() < 0.5 ? "neant2" : "calm") : HM, fig = HP.el.querySelector(".hp-fig"), cur = fig.querySelector(".dface"); if (!cur || cur.dataset.mood !== want) { if (cur) cur.remove(); faceAdd(fig, want, true); }
-      HP.el.dataset.fx = String(Math.floor(Math.random() * 4)); HP.on = true; HP.el.className = ""; void HP.el.offsetWidth; HP.el.className = "in"; whoosh(true);
-    } else if (HP.on) HP.t = setTimeout(function () { if (!HP.on || !HP.el) return; HP.on = false; HP.el.className = "out"; whoosh(false); setTimeout(function () { if (!HP.on && HP.el) HP.el.className = ""; }, 700); }, 900);
+      var want = HM === "calm" ? (Math.random() < 0.5 ? "neant2" : "calm") : HM, fig = HP.el.querySelector(".hp-fig"), cur = fig.querySelector(".dface"); if (!cur || cur.dataset.mood !== want) { if (cur) cur.remove(); faceAdd(fig, want, false); }
+      HP.el.dataset.fx = String(Math.floor(Math.random() * 4)); HP.on = true; HP.el.className = ""; void HP.el.offsetWidth; HP.el.className = "in"; document.body.classList.add("hdon"); whoosh(true);
+    } else if (HP.on) HP.t = setTimeout(function () { if (!HP.on || !HP.el) return; HP.on = false; HP.el.className = "out"; document.body.classList.remove("hdon"); whoosh(false); setTimeout(function () { if (!HP.on && HP.el) HP.el.className = ""; }, 700); }, 900);
   }
   /* Le Diable surgit en grand : il parle (bouche synchronisée), sous-titre phrase par phrase. */
   /* Décor d'apparition : fracture dimensionnelle traversée d'éclairs, fumée noire et rouge, sablier flottant (le sable remonte). */
   var FXS = ["fx-rift", "fx-smoke", "fx-rise", "fx-glitch", "fx-zoom"];
   function riftSvg() { var p = "", n = LITE ? 3 : 5; for (var k = 0; k < n; k++) { var x = 50 + (Math.random() - 0.5) * 30, y = 50 + (Math.random() - 0.5) * 20, a = Math.random() * 6.28, d = "M" + x.toFixed(1) + " " + y.toFixed(1); for (var j = 0; j < 7; j++) { a += (Math.random() - 0.5) * 1.1; x += Math.cos(a) * (6 + Math.random() * 8); y += Math.sin(a) * (6 + Math.random() * 8); d += " L" + x.toFixed(1) + " " + y.toFixed(1); } p += '<path pathLength="100" d="' + d + '"/>'; } return '<svg class="rift" viewBox="0 0 100 100" preserveAspectRatio="none">' + p + p.replace(/<path /g, '<path class="zap" ') + "</svg>"; }
   function hourglass() { var g = ""; for (var k = 0; k < 9; k++) g += '<i style="left:' + (44 + Math.random() * 12).toFixed(0) + '%;animation-delay:' + (Math.random() * 1.6).toFixed(2) + 's"></i>'; return '<div class="hg"><svg viewBox="0 0 40 64"><path d="M5 3h30M5 61h30" stroke="#e0b866" stroke-width="3" stroke-linecap="round"/><path d="M9 5c0 15 21 18 21 27S9 44 9 59h22c0-15-21-18-21-27S31 20 31 5z" fill="rgba(255,70,70,.10)" stroke="#ff6a6a" stroke-width="1.4"/><path d="M12 8h16c-1 6-5 9-8 11-3-2-7-5-8-11z" fill="#ff2a3a"/><path d="M17 57h6l-3-4z" fill="#ff2a3a" opacity=".7"/></svg>' + g + "</div>"; }
-  function decor(o, mood) { var L = LITE ? FXS.filter(function (f) { return f !== "fx-smoke"; }) : FXS, i; do { i = Math.floor(Math.random() * L.length); } while (L[i] === decor.last && L.length > 1); o.dataset.fx = decor.last = L[i]; o.insertAdjacentHTML("afterbegin", riftSvg()); var din = o.querySelector(".dv-in"); din.insertAdjacentHTML("beforeend", '<i class="smk s1"></i><i class="smk s2"></i>'); if (mood === "angry" || mood === "fury") o.insertAdjacentHTML("beforeend", hourglass()); }
+  function decor(o, mood) { var L = LITE ? FXS.filter(function (f) { return f !== "fx-smoke" && f !== "fx-rift"; }) : FXS, i; do { i = Math.floor(Math.random() * L.length); } while (L[i] === decor.last && L.length > 1); o.dataset.fx = decor.last = L[i]; o.insertAdjacentHTML("afterbegin", riftSvg()); var din = o.querySelector(".dv-in"); din.insertAdjacentHTML("beforeend", '<i class="smk s1"></i><i class="smk s2"></i>'); if (mood === "angry" || mood === "fury") o.insertAdjacentHTML("beforeend", hourglass()); }
   /* Hadès furieux avec son sablier (vidéos de l'utilisateur, voix et lèvres d'origine) : quand le joueur est toujours à zéro point. */
   var SABLIER = [["img/hades_sablier1.mp4", [[0.3, "Le temps passe… et moi, je joue avec lui."], [4.6, "Vous êtes toujours à zéro point ?"], [7.2, "Même mon sablier commence à s'impatienter !"], [9.5, "Ahahah !"]]],
     ["img/hades_sablier2.mp4", [[0.2, "Le temps passe… et moi, je joue avec lui."], [5.2, "Vous êtes toujours à zéro point ?"], [9.4, "Même mon sablier commence à s'impatienter !"], [12.2, "Ahahah !"]]]];
@@ -850,12 +899,14 @@
       var b = c.createBufferSource(), fb = c.createBiquadFilter(), gb = c.createGain(); b.buffer = nz; b.loop = true; fb.type = "lowpass"; fb.frequency.setValueAtTime(420, t); fb.frequency.exponentialRampToValueAtTime(90, t + 2.6); gb.gain.setValueAtTime(0.0001, t); gb.gain.exponentialRampToValueAtTime(1.1 * cfg.vSfx * dk, t + 0.12); gb.gain.setValueAtTime(0.9 * cfg.vSfx * dk, t + 0.6); gb.gain.exponentialRampToValueAtTime(0.0001, t + 2.9); b.connect(fb); fb.connect(gb); gb.connect(Aud.sfx); b.start(t + 0.05); b.stop(t + 3); Cine.boom(); } catch (e) {} }
   function storm(host) {
     if (FAST) return; host = host || document.body; var o = document.createElement("div"); o.className = "storm"; document.body.appendChild(o); setTimeout(function () { o.remove(); }, 1400);
-    var ey = host.querySelector && host.querySelector(".dface"); strike(host, ey); setTimeout(function () { strike(host, ey); }, 260); if (!LITE) setTimeout(function () { strike(host, ey); }, 520);
+    var ey = host.querySelector && host.querySelector(".dface"); strike(host, ey); if (!LITE) { setTimeout(function () { strike(host, ey, true); }, 260); setTimeout(function () { strike(host, ey, true); }, 520); }
     document.body.classList.remove("quake"); void document.body.offsetWidth; document.body.classList.add("quake"); setTimeout(function () { document.body.classList.remove("quake"); }, 700);
     thunder(); vib([60, 40, 120]);
   }
-  function devilSays(text, mood) {
+  function devilSays(text, mood, prio) {
     if (FAST) return Promise.resolve();
+    if (prio !== 2 && Date.now() - (devilSays.t || 0) < 40000) { var hm1 = HM; HM = mood || "calm"; return say(text, "mc").then(function () { HM = hm1 === "fury" ? "calm" : HM; }); }
+    devilSays.t = Date.now();
     clearTimeout(HP.t); if (HP.el) { HP.on = false; HP.el.className = ""; } var o = document.createElement("div"); o.id = "devil"; o.className = "full"; o.innerHTML = '<div class="dv-bg"></div><div class="dv-in"></div><div class="dv-nm">HADÈS</div><div class="dv-cap"></div>'; var P0 = PORTS[mood] || PORTS.calm, fw = fullWin(P0); if (fw.lb) o.classList.add("lb"); o.querySelector(".dv-bg").style.backgroundImage = "url(" + P0.bg + ")"; document.body.appendChild(o);
     var f = faceAdd(o.querySelector(".dv-in"), mood, true, fw.win), cap = o.querySelector(".dv-cap"); f.classList.add("wake"); setTimeout(function () { f.classList.remove("wake"); }, 2400); decor(o, mood);
     HM = mood || "calm"; var np = 0, mad = mood === "angry" || mood === "fury"; if (mad) setTimeout(function () { storm(o); }, 250);
@@ -870,7 +921,7 @@
   var MEDAL = '<svg viewBox="0 0 120 140" class="tro"><defs><linearGradient id="mg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff4c6"/><stop offset=".5" stop-color="#e2bb5c"/><stop offset="1" stop-color="#8f6a20"/></linearGradient></defs><path d="M38 4h18l10 40H48zM82 4H64L54 44h18z" fill="#d61b37"/><path d="M46 4h6l10 40h-6zM68 4h6L64 44h-6z" fill="#e8ecff" opacity=".5"/><circle cx="60" cy="88" r="38" fill="url(#mg1)"/><circle cx="60" cy="88" r="29" fill="none" stroke="#fff3c4" stroke-width="2.5" opacity=".7"/><path d="M60 68l6 12 13 2-9.5 9 2.3 13L60 98l-11.8 6 2.3-13-9.5-9 13-2z" fill="#fff8dc"/></svg>';
   function confettiRain(ms, host) {
     var cv = document.createElement("canvas"); cv.className = "cfc"; (host || document.body).insertBefore(cv, (host || document.body).firstChild);
-    var W = cv.width = innerWidth, H = cv.height = innerHeight, x = cv.getContext("2d"), N = LITE ? 70 : 160, P = [], cols = ["#c8102e", "#ffffff", "#ffffff", "#ff4d5e", "#ef5d52", "#3fd49b", "#ff2054"], t0 = performance.now();
+    var W = cv.width = innerWidth, H = cv.height = innerHeight, x = cv.getContext("2d"), N = LITE ? 40 : 160, P = [], cols = ["#c8102e", "#ffffff", "#ffffff", "#ff4d5e", "#ef5d52", "#3fd49b", "#ff2054"], t0 = performance.now();
     for (var i = 0; i < N; i++) P.push({ x: Math.random() * W, y: -20 - Math.random() * H * 0.6, vx: -1 + Math.random() * 2, vy: 2 + Math.random() * 3, r: Math.random() * 6.28, vr: -0.2 + Math.random() * 0.4, w: 6 + Math.random() * 6, h: 9 + Math.random() * 8, c: pick(cols) });
     (function fr(t) { var el = t - t0; x.clearRect(0, 0, W, H); var fade = el > ms - 800 ? Math.max(0, (ms - el) / 800) : 1; x.globalAlpha = fade;
       for (var i = 0; i < N; i++) { var p = P[i]; p.x += p.vx + Math.sin((el / 400) + i) * 0.6; p.y += p.vy; p.r += p.vr; if (p.y > H + 20 && el < ms - 1500) { p.y = -20; p.x = Math.random() * W; } x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.w / 2, -p.h / 2 * Math.abs(Math.cos(p.r * 2)), p.w, p.h * Math.abs(Math.cos(p.r * 2)) + 1); x.restore(); }
@@ -892,12 +943,12 @@
   }
   var DEYES = '<div class="deyes"><i style="--r:rotate(14deg)"><u><b></b></u></i><i style="--r:rotate(-14deg)"><u><b></b></u></i></div>';
   /* Éclair : flash bleuté, zigzag lumineux, puis le tonnerre gronde ; les yeux s'embrasent. */
-  function strike(host, eyes) {
+  function strike(host, eyes, silent) {
     if (!host || !host.isConnected) return; var L = document.createElement("div"); L.className = "ltn";
     var x = 15 + Math.random() * 70, d = "M" + x + " 0", y = 0, cx = x; while (y < 70) { y += 7 + Math.random() * 9; cx += (Math.random() - 0.5) * 14; d += " L" + cx.toFixed(1) + " " + y.toFixed(1); }
     L.innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="' + d + '"/></svg>'; host.appendChild(L);
     if (eyes) { eyes.classList.add("flare"); setTimeout(function () { eyes.classList.remove("flare"); }, 1300); }
-    setTimeout(function () { if (host.isConnected) { Cine.boom(); vib([30, 40, 120]); } }, 260); setTimeout(function () { L.remove(); }, 800);
+    if (!silent) setTimeout(function () { if (host.isConnected) { Cine.boom(); vib([30, 40, 120]); } }, 260); setTimeout(function () { L.remove(); }, 800);
   }
   function trophies(kind) { var t = LS.get("nexus_troph", { manche: 0, partie: 0 }); t[kind] = (t[kind] || 0) + 1; LS.set("nexus_troph", t); return t.partie + (t.partie > 1 ? " trophées" : " trophée") + ", " + t.manche + (t.manche > 1 ? " médailles" : " médaille"); }
 
@@ -978,7 +1029,7 @@
     var cv = $("#bg"), cx = cv.getContext("2d"), P = [], W, H; if (FAST) return;
     function rs() { W = cv.width = innerWidth; H = cv.height = innerHeight; } rs(); addEventListener("resize", rs);
     for (var i = 0; i < 38; i++) P.push({ x: Math.random(), y: Math.random(), r: Math.random() * 1.8 + .4, s: Math.random() * .00006 + .00002, a: Math.random() * .5 + .15, p: Math.random() * 6 });
-    var last = 0; (function loop(t) { requestAnimationFrame(loop); if (t - last < (LITE ? 110 : 40) || document.hidden || (LITE && last && document.body.classList.contains("inroom"))) return; last = t;
+    var last = 0; (function loop(t) { requestAnimationFrame(loop); if (t - last < (LITE ? 110 : 40) || document.hidden || (LITE && last && document.body.classList.contains("inroom")) || (last && document.querySelector("#devil,#celeb,#cine"))) return; last = t;
       var g = cx.createRadialGradient(W * .5, H * -.1, 10, W * .5, H * .3, Math.max(W, H)); g.addColorStop(0, "#5a0b16"); g.addColorStop(.55, "#14030a"); g.addColorStop(1, "#050813"); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
       P.forEach(function (p) { p.y -= p.s * 40; if (p.y < -.02) { p.y = 1.02; p.x = Math.random(); } var tw = .5 + .5 * Math.sin(t / 900 + p.p); cx.globalAlpha = p.a * tw; cx.fillStyle = "#ffffff"; cx.beginPath(); cx.arc(p.x * W, p.y * H, p.r, 0, 6.3); cx.fill(); }); cx.globalAlpha = 1; })(0);
   })();
@@ -1008,7 +1059,7 @@
     })();
   })();
   function clearTicker() { if (ui.ticker) { clearInterval(ui.ticker); ui.ticker = null; } }
-  function toMenu() { ui.abort = true; ui.pending = null; clearTicker(); try { stopTimer(); } catch (e) {} document.body.classList.remove("urgent"); if (Mic.on && Mic.stop) Mic.stop(); Voice.flush(); var dv = document.querySelector("#devil.vid"); if (dv && dv._fin) dv._fin(); var ak = $("#ask"); if (ak) ak.remove(); hideSub(); Cine.set("menu"); G = null; screenMenu(); }
+  function toMenu() { ui.abort = true; ui.pending = null; clearTicker(); try { stopTimer(); } catch (e) {} document.body.classList.remove("urgent"); if (Mic.on && Mic.stop) Mic.stop(); Voice.flush(); var dv = document.querySelector("#devil.vid"); if (dv && dv._fin) dv._fin(); var cbx = $("#celeb"); if (cbx) cbx.remove(); var ak = $("#ask"); if (ak) ak.remove(); hideSub(); Cine.set("menu"); G = null; screenMenu(); }
   function needSrv(cb) { var t = setTimeout(function () { toast("Chargement…"); }, 1500); Promise.race([srvProbe, sleep(9000)]).then(function () { clearTimeout(t); cb(); }); }
 
   /* ================= ÉCRANS ================= */
@@ -1274,10 +1325,10 @@
   function expirer() { ui.expired = true; if (ui.pending) { ui.expired = false; var p = ui.pending; ui.pending = null; p({ type: "timeout" }); } }
 
   async function runGame(intro) {
-    var myG = G; ui.prevSc = {}; G.view().players.forEach(function (p) { ui.prevSc[p.id] = p.score; });
+    var myG = G; skipNames(); ui.prevSc = {}; G.view().players.forEach(function (p) { ui.prevSc[p.id] = p.score; });
     buildRoom(); shownHints = 0; Cine.set("think");
     try {
-      if (intro) { Cine.set("apoc"); if (!meta.multi || true) { await playVid(NEANT, NEANT_TXT); HM = "calm"; if (ui.abort) return; } var v0 = G.view(), hs = humansOf(v0).map(function (p) { return p.name; }), hn = hs.length > 1 ? hs.slice(0, -1).join(", ") + " et " + hs[hs.length - 1] : hs[0]; await say(MC.welcome(hn)); if (ui.abort) return; await say(MC.presentN(v0)); if (v0.level !== "adulte") await say("Niveau " + (v0.level === "enfant" ? "enfant" : "adolescent") + " : les mots sont plus simples, le temps est allongé et les adversaires sont plus indulgents."); else if (meta.multi) await say("Niveau adulte."); if (ui.abort) return;
+      if (intro) { Cine.set("apoc"); if (!meta.multi || true) { await playVid(NEANT, NEANT_TXT); HM = "calm"; if (ui.abort) return; } var v0 = G.view(), hs = humansOf(v0).map(function (p) { return p.name; }), hn = hs.length > 1 ? hs.slice(0, -1).join(", ") + " et " + hs[hs.length - 1] : hs[0]; await say(MC.welcome(hn)); if (ui.abort) return; await say(MC.presentN(v0)); if (ui.abort) return; await say("NEXUS, le mot caché du Néant. Trouvez-le… ou c'est le Néant qui vous trouvera."); if (v0.level !== "adulte") await say("Niveau " + (v0.level === "enfant" ? "enfant" : "adolescent") + " : les mots sont plus simples, le temps est allongé et les adversaires sont plus indulgents."); else if (meta.multi) await say("Niveau adulte."); if (ui.abort) return;
         var heard = 0; try { heard = +sessionStorage.getItem("nx_rules") || 0; } catch (e) {}
         var mood = await ask((hs.length > 1 ? "Alors, " + hn + ", comment vous sentez-vous " + thisMoment() + " ?" : hn + ", comment vous sentez-vous " + thisMoment() + " ?"), ["En forme !", "Un peu nerveux", "Je découvre le jeu"], { syn: [/(forme|bien|super|top|genial)/, /(nerveu|stress|peur|inquiet)/, /(decouvr|premiere fois|nouveau|connais pas)/] });
         if (ui.abort) return;
@@ -1306,12 +1357,12 @@
     Aud.play("env"); setInput(false); stopTimer(); var rv = $("#reveal");
     var todo = humansOf(v).filter(function (p) { return !p.hasSecret; });
     if (!todo.length) throw new Error("Aucun joueur à servir");
-    if (todo.length === humansOf(v).length) { HM = "calm"; if (v.round > 1 && cfg.autoTrack) Cine.nextTrack(); logLine("Manche " + v.round + " : choix des mots secrets."); if (meta.multi || FAST) say(MC.roundStart(v.round)); else { var me1 = v.ranking.filter(function (x) { return x.human; })[0], lead1 = v.round > 1 && me1 && me1.rank === 1; await devilSays(MC.roundStart(v.round) + " " + HAD.roundGo(v.round, lead1), v.round === 1 ? "calm" : lead1 ? "angry" : "happy"); HM = "calm"; } }
+    if (todo.length === humansOf(v).length) { HM = "calm"; if (v.round > 1 && cfg.autoTrack) Cine.nextTrack(); logLine("Manche " + v.round + " : choix des mots secrets."); if (meta.multi || FAST) say(MC.roundStart(v.round)); else { var me1 = v.ranking.filter(function (x) { return x.human; })[0], lead1 = v.round > 1 && me1 && me1.rank === 1; skipNames(); await devilSays(MC.roundStart(v.round) + " " + HAD.roundGo(v.round, lead1), v.round === 1 ? "calm" : lead1 ? "angry" : "happy", 2); HM = "calm"; } }
     for (var k = 0; k < todo.length; k++) {
       var p = todo[k], env = G.myEnvelope(p.id); await handover(p, "Ouvrez votre enveloppe et choisissez votre mot secret.");
       $("#priv").textContent = "Manche " + v.round + " : " + (meta.multi ? p.name + ", ouvrez" : "ouvrez") + " votre enveloppe.";
       rv.className = "on"; rv.innerHTML = '<h3 class="center">Votre enveloppe (privée)</h3><p class="center mut" style="margin:2px">Choisissez le mot que vous allez défendre.</p><div class="env">' + env.map(function (w, i) { return '<div class="envl" data-w="' + esc(w) + '" style="animation-delay:' + i * 0.12 + 's;background:linear-gradient(160deg,' + cols[i % 5] + ',#ffffff88)">' + esc(w) + "</div>"; }).join("") + "</div><div class=\"center\" style=\"margin-top:8px\"><input id=\"cw\" type=\"text\" maxlength=\"24\" placeholder=\"Créer mon propre mot…\" style=\"width:46%;padding:8px\"> " + ((srv.stt ? navigator.mediaDevices && window.isSecureContext : WebSR) ? "<button class=\"ghost\" id=\"cwmic\" title=\"Dicter mon mot\">🎤 Dicter</button> " : "") + "<button class=\"ghost\" id=\"cwb\">Choisir ce mot</button> <button class=\"ghost\" id=\"rr\">Autre enveloppe</button></div><p id=\"cwm\" class=\"mut center\" style=\"margin:4px;min-height:1.2em\"></p>";
-      if (!meta.multi || k === 0) say(MC.envelope);
+      if (meta.multi && k === 0) say(MC.envelope);
       var w = await new Promise(function (res) {
         document.querySelectorAll(".envl").forEach(function (e) { e.onclick = function () { if (Mic.on && Mic.stop) Mic.stop(); res(e.dataset.w); }; });
         $("#rr").onclick = function () { try { if (!G.reroll(p.id).ok) { $("#cwm").textContent = "Une seule nouvelle enveloppe par manche."; return; } } catch (er) { return; } Aud.play("env"); var ne = G.myEnvelope(p.id); document.querySelectorAll(".envl").forEach(function (e, i) { if (ne[i]) { e.dataset.w = ne[i]; e.textContent = ne[i]; } }); };
@@ -1344,7 +1395,7 @@
     else { logLine("Phase " + v.phase + " : nouveaux indices " + de(g.name) + "."); await say("Phase " + v.phase + ". " + (you ? "Vous reprenez la main." : g.name + " reprend la main.")); }
     if (human) {
       await handover(g, "C'est vous qui donnez les indices. Les autres, ne regardez pas l'écran.");
-      if (ui.abort) return; if (!G.view().hints.length) G.rearm();
+      if (ui.abort) return; var vw0 = G.view(); if (!vw0.hints.some(function (h) { return h.phase === vw0.phase; })) G.rearm();
       showSecret(g.id);
       var vv = G.view(); startTimer(vv.deadline, expirer); setInput(true, "Votre indice (tous les mots sont admis)…"); setMsg("Donnez un indice : le moteur mesure sa proximité.");
       while (true) {
@@ -1368,7 +1419,7 @@
     var gp = G.view().players[G.view().giverId]; Aud.play(h.s >= 95 ? "hit" : "ok"); await spot(gp, h.w, h.s, h.s >= 95); logLine(gp.name + " → « " + h.w + " » : " + fmt(h.s));
     if (h.auto) await say(MC.autoHint(h.w, h.s)); else if (h.s >= 95) { Cine.riser(1.2); await say(MC.hit(h.w, h.s)); }
     else if (aiProf) { if (Math.random() < 0.4) await say(pick(AIC[aiProf].hint), aiProf, { soft: true }); }
-    else say(h.w + ", " + fmt(h.s) + ".", "mc", { soft: true });
+    else say(fmtSay(h.s) + ".", "mc", { soft: true });
   }
   async function stepGuess() {
     var v = refresh(); stopTimer(); setInput(false); Cine.set("think");
@@ -1380,7 +1431,7 @@
       await handover(p, "Trouvez le mot " + de(gname) + ". Votre réponse restera secrète jusqu'à la révélation.");
       if (ui.abort) return; G.rearm();
       var v2 = G.view(), privHtml = function () { return (meta.multi ? "<b>" + esc(p.name) + "</b> · " : "") + 'Phase ' + v2.phase + ' : trouvez le mot ' + (/^[aeiouyhàâéèêîôù]/i.test(gname) ? "d'" : "de ") + '<b>' + esc(gname) + '</b>. Votre réponse reste secrète jusqu\'à la révélation.'; };
-      startTimer(v2.deadline, expirer); setInput(true, "Votre réponse…"); setMsg("Quel est le mot caché ?" + (G.canJoker(p.id) ? " Bloqué ? Le joker est là." : "")); jokerSetup(p, gname, privHtml); if (!meta.multi && !FAST && G.canJoker(p.id) && (v2.phase >= 2 || hd().sl >= 1) && Math.random() < 0.55) { HM = "happy"; say(HAD.tempt(), "mc"); }
+      startTimer(v2.deadline, expirer); setInput(true, "Votre réponse…"); setMsg("Quel est le mot caché ?" + (G.canJoker(p.id) ? " Bloqué ? Le joker est là." : "")); jokerSetup(p, gname, privHtml); if (!meta.multi && !FAST && G.canJoker(p.id) && ui.temptR !== v2.round && (v2.phase >= 2 || hd().sl >= 1) && (v2.deadline - Date.now()) > 25000 && Math.random() < 0.6) { ui.temptR = v2.round; var hm0 = HM; HM = "happy"; say(HAD.tempt(), "mc").then(function () { HM = hm0; }); }
       while (true) {
         var ev = await nextEvent(); if (ui.abort) return; if (ev.type === "timeout") break;
         setMsg("Vérification…"); var lw = await lookupWord(ev.value);
@@ -1406,11 +1457,11 @@
     meta.nf = r.found ? 0 : (meta.nf || 0) + 1;
     if (r.found) {
       var wn = r.winners.map(function (i) { return v.players[i].name; }), names = joinNames(wn), humanWon = !meta.multi && r.winners.indexOf(0) >= 0;
-      if (humanWon) { meta.evt.found++; if (r.phase === 1) meta.evt.found1 = true; Prof.award("first"); if (r.phase === 1) Prof.award("flash"); var hf = HAD.found(meta.name, r.phase); await devilSays(hf.t + " " + MC.foundYou(r.gains[0]), hf.m); var tk = aiTalker(v, r.giverId); if (tk && Math.random() < 0.6) await say(pick(["Bien joué, " + meta.name + ". Je l'avais sur le bout de la langue !", "Chapeau, " + meta.name + ". Vous me battez sur ce coup-là.", "Bravo " + meta.name + " ! La prochaine fois, je serai plus rapide.", "Hmm. " + meta.name + " est en grande forme. Méfiance, tout le monde."]), tk.prof); } else { await say(MC.found(names, wn.length)); if (!meta.multi && r.guesses[0] && r.giverId !== 0) { var hm = HAD.miss(meta.name, true); await devilSays(hm.t, hm.m); } }
+      if (humanWon) { meta.evt.found++; if (r.phase === 1) meta.evt.found1 = true; Prof.award("first"); if (r.phase === 1) Prof.award("flash"); var hf = HAD.found(meta.name, r.phase); await devilSays(hf.t + " Vous marquez " + pts(r.gains[0]) + ".", hf.m, hf.m === "fury" || r.phase === 1 ? 2 : 1); var tk = aiTalker(v, r.giverId); if (tk && Math.random() < 0.6) await say(pick(["Bien joué, " + meta.name + ". Je l'avais sur le bout de la langue !", "Chapeau, " + meta.name + ". Vous me battez sur ce coup-là.", "Bravo " + meta.name + " ! La prochaine fois, je serai plus rapide.", "Hmm. " + meta.name + " est en grande forme. Méfiance, tout le monde."]), tk.prof); } else { await say(MC.found(names, wn.length)); if (!meta.multi && r.guesses[0] && r.giverId !== 0) { var hm = HAD.miss(meta.name, true); await devilSays(hm.t, hm.m); } }
       var bn = Object.keys(r.bonus || {}).map(function (i) { return v.players[i].name; }); if (bn.length) { logLine("Coup de pouce : +1 point pour " + bn.join(", ")); await say("Coup de pouce : " + joinNames(bn) + (bn.length > 1 ? " gagnent" : " gagne") + " un point bonus."); }
       var w = r.winners[0]; if (v.players[w].prof && Math.random() < 0.7) await say(pick(AIC[v.players[w].prof].right), v.players[w].prof);
     } else {
-      var gain = r.gains[r.giverId]; Aud.play("bad"); await say(MC.none(g.name, gain, r.ended)); if (!meta.multi && r.giverId === 0 && r.ended) { var hk = HAD.kept(meta.name); await devilSays(hk.t, hk.m); } else if (!meta.multi && r.guesses[0] && r.giverId !== 0) { var hn = HAD.miss(meta.name, r.ended); if (r.ended || hn.m === "calm" || Math.random() < 0.5) await devilSays(hn.t, hn.m); }
+      var gain = r.gains[r.giverId]; Aud.play("bad"); await say(MC.none(g.name, gain, r.ended)); if (!meta.multi && !r.ended && meta.nf >= 2 && Math.random() < 0.75) await devilSays(HAD.impatient(), meta.nf >= 3 ? "fury" : "angry"); else if (!meta.multi && r.giverId === 0 && r.ended) { var hk = HAD.kept(meta.name); await devilSays(hk.t, hk.m); } else if (!meta.multi && r.guesses[0] && r.giverId !== 0) { var hn = HAD.miss(meta.name, r.ended); if (r.ended || hn.m === "calm" || Math.random() < 0.5) await devilSays(hn.t, hn.m); }
       var wr = ids.filter(function (i) { return v.players[i].prof; }); if (wr.length && Math.random() < 0.6) { var pr = v.players[pick(wr)].prof; await say(pick(AIC[pr].wrong), pr, { soft: true }); }
     }
     refresh(); if (!r.ended) { logLine("Aucune découverte : phase suivante."); await sleep(500); }
@@ -1418,11 +1469,10 @@
   async function stepTurnEnd() {
     var v = refresh(), r = v.lastResult; stopTimer(); setInput(false);
     var g = v.players[r.giverId], rows = v.players.map(function (p) { return r.gains[p.id] ? "<tr><td>" + esc(p.name) + "</td><td>+" + r.gains[p.id] + "</td></tr>" : ""; }).join("") || "<tr><td colspan=2 class=mut>Aucun point supplémentaire</td></tr>";
-    if (!r.found && meta.nf >= 2 && !r.ended && Math.random() < 0.75 && !ui.abort) await devilSays(HAD.impatient(), meta.nf >= 3 ? "fury" : "angry");
     if (!meta.multi && r.giverId === 0 && !r.found) { meta.evt.kept = true; Prof.award("keeper"); }
     var box = $("#reveal"); box.className = "on";
     box.innerHTML += '<div class="center" style="margin-top:8px"><div class="mut">Le mot secret ' + esc(de(g.name)) + ' était</div><div class="big">' + esc(r.secret) + '</div><p class="mut" style="margin:2px">' + (r.found ? "Trouvé en phase " + r.phase : "Jamais trouvé") + ' · engagement vérifié : ' + (r.commitOk ? "oui" : "NON") + '</p><table style="max-width:300px;margin:0 auto">' + rows + '</table><p><button id="cont">Tour suivant</button></p></div>';
-    box.scrollTop = box.scrollHeight; Aud.play("win"); logLine("Secret de " + g.name + " : " + r.secret); say(MC.reveal(r.secret), "mc", { fast: true }); say(rankSpeech(G.view()), "mc");
+    box.scrollTop = box.scrollHeight; Aud.play("win"); logLine("Secret de " + g.name + " : " + r.secret); say(MC.reveal(r.secret), "mc", { fast: true });
     if (g.prof && !r.found && Math.random() < 0.7) say(pick(AIC[g.prof].giver), g.prof);
     var contP = new Promise(function (res) { $("#cont").onclick = function () { if (ui.askFin) ui.askFin(-2); res(); }; });
     ui.turnN = (ui.turnN || 0) + 1; if (!ui.abort) { var talk = Promise.resolve(ui.turnN % 2 === 1 ? aiQuiz(G.view()) : aiFact(G.view())), cb = $("#cont"); if (cb && !FAST) { cb.disabled = true; cb.style.opacity = ".45"; Promise.race([talk, sleep(30000)]).then(function () { cb.disabled = false; cb.style.opacity = ""; }); } }
@@ -1434,9 +1484,9 @@
     ui.prevSc = {}; v.players.forEach(function (p) { ui.prevSc[p.id] = p.score; });
     if (rw.length) { var hw = rw.filter(function (p) { return p.human; }), nm = joinNames(rw.map(function (p) { return p.name; }));
       if (hw.length) { var pn = meta.multi ? joinNames(hw.map(function (p) { return p.name; })) : meta.name; await celebrate("manche", "Bravo " + pn + " !", "Vous remportez la manche " + v.round + " · +" + pts(best), true, HAD.roundWin(pn, hw.length > 1, v.round)); }
-      else { say(nm + (rw.length > 1 ? " remportent" : " remporte") + " la manche " + v.round + ".", "mc"); await celebrate("manche", "Manche " + v.round, nm + (rw.length > 1 ? " remportent" : " remporte") + " la manche · +" + pts(best), false); if (!meta.multi && !ui.abort) { var meR = v.ranking.filter(function (x) { return x.human; })[0]; if (meR) { var hl = HAD.roundLost(meta.name, nm, meR.rank, rw.length > 1); await devilSays(hl.t, hl.m); } } }
+      else { await celebrate("manche", "Manche " + v.round, nm + (rw.length > 1 ? " remportent" : " remporte") + " la manche · +" + pts(best), false); if (!meta.multi && !ui.abort) { var meR = v.ranking.filter(function (x) { return x.human; })[0]; if (meR) { var hl = HAD.roundLost(meta.name, nm, meR.rank, rw.length > 1); await devilSays(hl.t, hl.m); } } }
       if (ui.abort) return; }
-    var last = v.ranking[v.ranking.length - 1]; var me0 = !meta.multi && v.players[0]; if (me0 && me0.score === 0 && !ui.abort && v.round >= 1) await sablier(); else if (me0 && me0.score <= 2 && v.round >= 2 && !ui.abort) await devilSays(HAD.low(meta.name, me0.score, v.round), "fury"); else if (last && !ui.abort && v.round > 1 && last.name === ui.lastLow) await devilSays(HAD.stuck(last.name), "fury"); ui.lastLow = last && last.name;
+    var last = v.ranking[v.ranking.length - 1]; var me0 = !meta.multi && v.players[0]; if (me0 && me0.score === 0 && !ui.abort && !meta.sab) { meta.sab = 1; await sablier(); HM = "calm"; } else if (me0 && me0.score <= 2 && v.round >= 2 && !ui.abort) await devilSays(HAD.low(meta.name, me0.score, v.round), "happy"); else if (last && !ui.abort && v.round > 1 && last.name === ui.lastLow) await devilSays(HAD.stuck(last.name), "fury"); ui.lastLow = last && last.name;
     show('<h2 class="center">Fin de la manche ' + v.round + '</h2><div class="panel">' + rankTable(v) + '</div><div class="center" style="margin-top:10px"><button id="cont" class="big" style="padding:10px 34px">Manche suivante</button></div>');
     Aud.play("win"); var lead = v.ranking.filter(function (r) { return r.rank === 1; }).map(function (r) { return r.name; }); say(MC.roundEnd(joinNames(lead), lead.length > 1)); say(rankSpeech(v)); await new Promise(function (res) { $("#cont").onclick = res; }); Voice.flush(); buildRoom(); shownHints = 0; G.startRound(); autosave();
   }
@@ -1476,9 +1526,9 @@
     show('<div class="center"><div class="mut" style="margin-top:6px">' + (tie ? "Égalité en tête" : "Victoire") + '</div><div class="big">' + esc(v.ranking.filter(function (r) { return r.rank === 1; }).map(function (r) { return r.name; }).join(" et ")) + '</div></div><div class="panel" style="margin-top:8px">' + rankTable(v, comp) + (comp ? '<p class="mut" style="font-size:.8rem">Issues « prison / éliminé » : variante NEXUS (adaptation).</p>' : "") + '' + (meta.multi ? "" : '<div class="row" style="justify-content:center"><span class="pill">+' + xp + ' XP</span><span class="pill">Niveau ' + Prof.lvl() + '</span></div><div class="xp" style="margin:8px auto;max-width:300px"><i style="width:' + Math.round(Prof.prog() * 100) + '%"></i></div>') + '<p class="mut" style="font-size:.75rem;margin:2px">Journal : ' + chk.entries + " événements, chaîne d'intégrité " + (chk.ok ? "valide" : "ROMPUE") + " · graine " + G.seed() + '.</p></div><div class="center" style="margin-top:10px"><button id="again" class="big" style="padding:10px 34px">Rejouer</button> <button class="ghost" id="menu">Menu</button></div>');
     Cine.set(won ? "victory" : "menu"); Aud.play("win"); if (won) { flash(); setTimeout(function () { var cb = document.getElementById("celeb"); if (cb) { storm(cb); setTimeout(function () { storm(cb); }, 2600); } }, 1200); celebrate("partie", "Victoire" + (meta.multi ? " !" : " de " + meta.name + " !"), "Vous remportez la partie NEXUS · " + pts(win.score), true, meta.multi ? "Bravo. Vous avez vaincu NEXUS… et Hadès. Le trophée est à vous. Pour cette fois." : HAD.finalWin(meta.name)); }
     $("#again").onclick = function () { Voice.flush(); G = null; screenSetup(); }; $("#menu").onclick = function () { Voice.flush(); G = null; Cine.set("menu"); screenMenu(); };
-    var w1 = v.ranking.filter(function (r) { return r.rank === 1; }).map(function (r) { return r.name; }); if (meta.multi) await say(MC.win(joinNames(w1), false, w1.length > 1)); else { await say(MC.win(won ? meta.name : joinNames(w1), won, !won && w1.length > 1)); if (!won && G && !ui.abort) { var hfl = HAD.finalLost(meta.name, me.rank, joinNames(w1), w1.length > 1); await devilSays(hfl.t, hfl.m); } await say("Vous terminez à la " + (me.rank === 1 ? "première" : ORD[me.rank - 1]) + " place, avec " + pts(me.score) + "."); }
+    var w1 = v.ranking.filter(function (r) { return r.rank === 1; }).map(function (r) { return r.name; }); if (meta.multi) await say(MC.win(joinNames(w1), false, w1.length > 1)); else if (won) { /* la célébration et la rage d'Hadès suffisent */ } else { await say(MC.win(joinNames(w1), false, w1.length > 1)); if (!won && G && !ui.abort) { var hfl = HAD.finalLost(meta.name, me.rank, joinNames(w1), w1.length > 1); await devilSays(hfl.t, hfl.m, 2); } if (!G || ui.abort) return; await say("Vous terminez à la " + (me.rank === 1 ? "première" : ORD[me.rank - 1]) + " place, avec " + pts(me.score) + "."); }
   }
 
-  window.NEXUS_DEBUG = { sablier: sablier, neant: function () { return playVid(NEANT, NEANT_TXT); }, setMood: function (m) { HM = m; }, pools: function () { return { SAVOIR: SAVOIR, QUIZ: QUIZ, FUN: FUN, AIC: AIC, MC: MC, HAD: HAD, splitText: splitText, packKey: packKey }; }, get game() { return G; }, cfg: cfg, srv: srv, lookupWord: lookupWord, Cine: Cine, Prof: Prof, devilSays: devilSays, Face: Face, say: say };
+  window.NEXUS_DEBUG = { plan: plan, splitText: splitText, rankSpeech: rankSpeech, secsText: secsText, skipW: function () { return SKIPW; }, sablier: sablier, neant: function () { return playVid(NEANT, NEANT_TXT); }, setMood: function (m) { HM = m; }, pools: function () { return { SAVOIR: SAVOIR, QUIZ: QUIZ, FUN: FUN, AIC: AIC, MC: MC, HAD: HAD, splitText: splitText, packKey: packKey }; }, get game() { return G; }, cfg: cfg, srv: srv, lookupWord: lookupWord, Cine: Cine, Prof: Prof, devilSays: devilSays, Face: Face, say: say };
   screenStart();
 })();
