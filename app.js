@@ -918,7 +918,26 @@
   /* ================= ÉTAT ================= */
   var G = null, meta = null, ui = { pending: null, ticker: null, abort: false };
   var MODES = { solo: "Solo", famille: "Famille", competition: "Compétition", junior: "Junior" };
-  function show(html) { document.body.classList.remove("inroom"); APP.innerHTML = '<div class="fade">' + html + "</div>"; window.scrollTo(0, 0); }
+  function show(html) { document.body.classList.remove("inroom"); APP.innerHTML = '<div class="fade">' + html + "</div>"; window.scrollTo(0, 0);  fitScreen(); }
+  /* Les écrans hors partie s'agrandissent pour occuper la tablette (centrés verticalement par le CSS). */
+  function fitScreen() {
+    var f = APP.firstChild; if (!f || document.body.classList.contains("inroom") || f.querySelector(".intro")) { if (f && f.style) f.style.zoom = ""; return; }
+    f.style.zoom = ""; var H = innerHeight - 22, h = f.offsetHeight; if (!h) return;
+    var z = Math.min(innerWidth < 500 ? 1.08 : 1.42, H / h), de = document.documentElement; if (z < 1.03) return;
+    for (var k = 0; k < 4; k++) { f.style.zoom = z.toFixed(3); var sh = de.scrollHeight; if (sh <= innerHeight + 1) break; z = z * innerHeight / sh * 0.985; if (z < 1.03) { f.style.zoom = ""; return; } }
+  }
+  var fitT = 0; addEventListener("resize", function () { clearTimeout(fitT); fitT = setTimeout(fitScreen, 250); });
+  /* Regard d'Hadès : les yeux suivent le doigt, fixent le joueur, puis scrutent la pièce (saccades). */
+  (function () {
+    var last = null;
+    function apply(gx, gy, stare) { document.querySelectorAll(".deyes").forEach(function (d) { d.classList.add("trk"); d.classList.toggle("stare", !!stare); d.style.setProperty("--gx", gx.toFixed(1) + "%"); d.style.setProperty("--gy", gy.toFixed(1) + "%"); }); }
+    function lookAt(x, y) { var d = document.querySelector(".deyes"); if (!d) return; var r = d.getBoundingClientRect(), dx = (x - (r.left + r.width / 2)) / (innerWidth / 2), dy = (y - (r.top + r.height / 2)) / (innerHeight / 1.6); apply(Math.max(-1, Math.min(1, dx)) * 50, Math.max(-1, Math.min(1, dy)) * 16, false); }
+    document.addEventListener("pointerdown", function (e) { last = { x: e.clientX, y: e.clientY }; lookAt(last.x, last.y); }, true);
+    (function tick() {
+      if (document.querySelector(".deyes")) { var r = Math.random(); if (r < 0.4) apply(0, 4, true); else if (r < 0.6 && last) lookAt(last.x, last.y); else apply((Math.random() * 2 - 1) * 50, (Math.random() * 2 - 1) * 14, false); }
+      setTimeout(tick, 650 + Math.random() * 2100);
+    })();
+  })();
   function clearTicker() { if (ui.ticker) { clearInterval(ui.ticker); ui.ticker = null; } }
   function toMenu() { ui.abort = true; ui.pending = null; clearTicker(); try { stopTimer(); } catch (e) {} document.body.classList.remove("urgent"); if (Mic.on && Mic.stop) Mic.stop(); Voice.flush(); var ak = $("#ask"); if (ak) ak.remove(); hideSub(); Cine.set("menu"); G = null; screenMenu(); }
   function needSrv(cb) { srvProbe.then(cb); }

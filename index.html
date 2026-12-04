@@ -467,6 +467,19 @@ body{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:1.
 h2,h3,th,button,.pill,.tag,label{font-family:Cinzel,Georgia,serif;letter-spacing:.05em}
 input,textarea,select{font-family:"Segoe UI",Roboto,system-ui,sans-serif}
 .rv div b{white-space:nowrap!important;overflow-wrap:normal!important;word-break:keep-all!important;overflow:hidden;max-width:100%;letter-spacing:.04em}
+/* --- écrans centrés et agrandis, textes centrés, regard vivant --- */
+body:not(.inroom) #app{display:flex;flex-direction:column;justify-content:center;box-sizing:border-box}
+body:not(.inroom) #app>.fade{width:100%}
+body:not(.inroom) h2,body:not(.inroom) .panel h3{text-align:center}
+body:not(.inroom) .card{text-align:center}
+.card.grow{text-align:center;min-width:0}
+.card.grow[data-d]{display:flex;align-items:center;justify-content:center;letter-spacing:0;padding:8px 3px!important;font-size:.9rem;line-height:1.15;white-space:nowrap;flex:1 1 auto;padding-left:8px!important;padding-right:8px!important}
+.menu{gap:11px}.menu .row{justify-content:center;gap:7px}.menu .mut{font-size:.8rem!important;line-height:1.35;padding:0 6px}
+button{text-align:center;line-height:1.2}
+.pill{justify-content:center}
+.deyes.trk i b{animation:none;transform:translate(var(--gx,0),var(--gy,0));transition:transform .16s cubic-bezier(.2,.9,.3,1)}
+.deyes.trk.stare i b:after{animation:none;transform:scaleX(.42);transition:transform .5s}
+.deyes.trk.stare i{background:radial-gradient(ellipse 66% 80% at 50% 50%,rgba(255,50,0,.62),rgba(255,0,0,0) 76%)}
 </style>
 </head>
 <body>
