@@ -891,10 +891,10 @@
   }
   function decor(o, mood) { var L = LITE ? FXS.filter(function (f) { return f !== "fx-smoke" && f !== "fx-rift"; }) : FXS, i; do { i = Math.floor(Math.random() * L.length); } while (L[i] === decor.last && L.length > 1); o.dataset.fx = decor.last = L[i]; o.insertAdjacentHTML("afterbegin", riftSvg()); var din = o.querySelector(".dv-in"); din.insertAdjacentHTML("beforeend", '<i class="smk s1"></i><i class="smk s2"></i>'); if (mood === "angry" || mood === "fury") o.insertAdjacentHTML("beforeend", hourglass()); }
   /* Hadès furieux avec son sablier (vidéos de l'utilisateur, voix et lèvres d'origine) : quand le joueur est toujours à zéro point. */
-  var SABLIER = [["img/hades_sablier1.mp4?q=hd", [[0.3, "Le temps passe… et moi, je joue avec lui."], [4.6, "Vous êtes toujours à zéro point ?"], [7.2, "Même mon sablier commence à s'impatienter !"], [9.5, "Ahahah !"]]],
-    ["img/hades_sablier2.mp4?q=hd", [[0.2, "Le temps passe… et moi, je joue avec lui."], [5.2, "Vous êtes toujours à zéro point ?"], [9.4, "Même mon sablier commence à s'impatienter !"], [12.2, "Ahahah !"]]]];
+  var SABLIER = [["img/hades_sablier1.mp4?q=720", [[0.3, "Le temps passe… et moi, je joue avec lui."], [4.6, "Vous êtes toujours à zéro point ?"], [7.2, "Même mon sablier commence à s'impatienter !"], [9.5, "Ahahah !"]]],
+    ["img/hades_sablier2.mp4?q=720", [[0.2, "Le temps passe… et moi, je joue avec lui."], [5.2, "Vous êtes toujours à zéro point ?"], [9.4, "Même mon sablier commence à s'impatienter !"], [12.2, "Ahahah !"]]]];
   var SAB_TXT = "Le temps passe… et moi, je joue avec lui. Vous êtes toujours à zéro point ? Même mon sablier commence à s'impatienter ! Ahahah !";
-  var NEANT = ["img/hades_neant.mp4?q=hd2", [[0.5, "Bienvenue au Néant…"], [2.2, "Ici, le temps m'appartient."], [4.0, "Les règles sont simples… encore faut-il les comprendre."], [7.2, "Toujours zéro point ? Ahahah !"], [9.3, "Vous allez finir par me plaire."], [11.8, "Ahahah !"], [12.6, "Il faut tout détruire !"]]];
+  var NEANT = ["img/hades_neant.mp4?q=720", [[0.5, "Bienvenue au Néant…"], [2.2, "Ici, le temps m'appartient."], [4.0, "Les règles sont simples… encore faut-il les comprendre."], [7.2, "Toujours zéro point ? Ahahah !"], [9.3, "Vous allez finir par me plaire."], [11.8, "Ahahah !"], [12.6, "Il faut tout détruire !"]]];
   var NEANT_TXT = "Bienvenue au Néant… Ici, le temps m'appartient. Les règles sont simples… encore faut-il les comprendre. Toujours zéro point ? Ahahah ! Vous allez finir par me plaire.";
   function preVid(u) { if (!preVid[u]) { preVid[u] = 1; try { fetch(u).catch(function () {}); } catch (e) {} } }
   function sablier() { var S = SABLIER[(sablier.n = (sablier.n || 0) + 1) % 2]; preVid(SABLIER[(sablier.n + 1) % 2][0]); return playVid(S, SAB_TXT); }
@@ -908,7 +908,9 @@
       function rel() { try { v.pause(); v.removeAttribute("src"); v.load(); } catch (e) {} }
       function fin() { if (done) return; done = true; clearInterval(tick); Aud.setDuck(1); o.classList.add("out"); setTimeout(rel, 440); setTimeout(function () { o.remove(); res(); }, 450); }
       Aud.setDuck(0.15); v.onended = fin; v.onerror = function () { if (done) return; done = true; clearInterval(tick); Aud.setDuck(1); rel(); o.remove(); devilSays(SAB_TXT, "fury").then(res); }; v.onended = fin; o._fin = fin;
-      setTimeout(fin, 20000); var pl = v.play(); if (pl && pl.catch) pl.catch(function () { v.muted = true; v.play().catch(function () {}); say(SAB_TXT, "mc", { big: true, onPart: function (p) { cap.textContent = p; } }).then(fin); });
+      /* Sécurité : on attend que la vidéo démarre vraiment (Wi-Fi lent) ; elle n'est jamais coupée en cours de lecture. */
+      var dl = setTimeout(fin, 45000); v.addEventListener("playing", function () { clearTimeout(dl); dl = setTimeout(fin, (v.duration || 16) * 1000 + 8000); });
+      var pl = v.play(); if (pl && pl.catch) pl.catch(function () { v.muted = true; v.play().catch(function () {}); cap.textContent = "Touchez l'écran pour le son"; o.addEventListener("pointerdown", function () { if (cfg.voice && !cfg.muted) { v.muted = false; v.play().catch(function () {}); } }, { once: true }); });
     });
   }
   /* Colère d'Hadès : orage plein écran (éclairs, flash, secousse) et tonnerre. */
