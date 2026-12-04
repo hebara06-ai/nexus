@@ -1439,13 +1439,14 @@
   async function afterHint(h, ended, aiProf) {
     var gp = G.view().players[G.view().giverId]; Aud.play(h.s >= 95 ? "hit" : "ok"); await spot(gp, h.w, h.s, h.s >= 95); logLine(gp.name + " → « " + h.w + " » : " + fmt(h.s));
     if (h.auto) await say(MC.autoHint(h.w, h.s)); else if (h.s >= 95) { Cine.riser(1.2); await say(MC.hit(h.w, h.s)); }
-    else if (aiProf) { await say(hintSay(h.w, h.s), "mc", { soft: true }); if (Math.random() < 0.25) await say(pick(AIC[aiProf].hint), aiProf, { soft: true }); }
-    else say(hintSay(h.w, h.s), "mc", { soft: true });
+    else if (aiProf) { await say(hintSay(h.w, h.s), "mc"); if (Math.random() < 0.25) await say(pick(AIC[aiProf].hint), aiProf, { soft: true }); }
+    else say(hintSay(h.w, h.s), "mc");
   }
   async function stepGuess() {
     var v = refresh(); stopTimer(); setInput(false); Cine.set("think");
     var todo = humansOf(v).filter(function (p) { return p.id !== v.giverId && !p.locked; }), human = todo.length > 0, gname = v.players[v.giverId].name;
     await announceJokers(v); if (ui.abort) return;
+    if (human) { var ph = v.hints.filter(function (x) { return x.phase === v.phase; }).map(function (x) { return x.w; }).filter(function (w) { return !PACK || srv.tts || plan(w); }); if (ph.length) await say("Rappel des indices de la phase " + v.phase + ". " + ph.map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1) + "."; }).join(" ")); if (ui.abort) return; }
     if (human && Math.random() < 0.6) await say(pick(["À vous de jouer. Que vous inspirent ces indices ?", "Prenez votre temps. Quel mot se cache derrière tout ça ?", "Fiez-vous à votre intuition."])); await say(human ? MC.guessStart(G.timersConfig().guess >= 120 ? Math.round(G.timersConfig().guess / 60) + " minutes" : G.timersConfig().guess + " secondes") : "Les enquêteurs réfléchissent. " + pick(["Observez-les.", "Le suspense est total."]), "mc", { soft: !human });
     for (var k = 0; k < todo.length; k++) {
       var p = todo[k];
