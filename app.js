@@ -28,7 +28,7 @@
   var reprobeT = setInterval(function () { if (srv.solo) return clearInterval(reprobeT); reprobe(); }, 4000);
   var ONLINE = /github\.io$/.test(location.hostname);
   if (ONLINE && "serviceWorker" in navigator) addEventListener("load", function () { try { navigator.serviceWorker.register("sw.js"); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {} });
-  var srvProbe = (ONLINE ? (srv.sem = true, srv.solo = true, loadPack(), Promise.resolve()) : location.protocol.indexOf("http") === 0 ? Promise.race([getJSON("/health"), new Promise(function (_, j) { setTimeout(j, 3000); })]).then(function (h) { srv.tts = !!h.tts; srv.stt = !!h.stt; srv.sem = !!h.sem; srv.mot = !!h.sem; }).catch(function () { srv.sem = true; srv.solo = true; loadPack(); }) : Promise.resolve())
+  var srvProbe = (ONLINE ? (srv.sem = true, srv.solo = true, loadPack(), Promise.resolve()) : location.protocol.indexOf("http") === 0 ? Promise.race([getJSON("/health"), new Promise(function (_, j) { setTimeout(j, 3000); })]).then(function (h) { srv.tts = !!h.tts; srv.stt = !!h.stt; srv.sem = !!h.sem; srv.mot = !!h.sem; loadPack(); }).catch(function () { srv.sem = true; srv.solo = true; loadPack(); }) : Promise.resolve())
     .then(function () { if (!srv.sem) return; return getJSON(srv.solo ? "semdata.json" : "/semdata").catch(function () { return getJSON("semdata.json"); }).then(function (d) { if (d && d.words) { NX.enableSem(d); } else srv.sem = false; }).catch(function () { srv.sem = false; }); })
     .then(function () { srv.ready = true; if (srv.solo) { loadPack(); setTimeout(loadLM, 8000); } });
 
@@ -260,7 +260,7 @@
   var PACK = null;
   function packKey(t) { return String(t).replace(/\s+/g, " ").trim(); }
   var PACKP;
-  function loadPack(n) { if (PACK || !srv.solo || (PACKP && !n)) return PACKP; PACKP = fetch("voix/index.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { PACK = j; NORM = null; }).catch(function () { if ((n | 0) < 5) setTimeout(function () { loadPack((n | 0) + 1); }, 3000); }); return PACKP; }
+  function loadPack(n) { if (PACK || (PACKP && !n)) return PACKP; PACKP = fetch("voix/index.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { PACK = j; NORM = null; }).catch(function () { if ((n | 0) < 5) setTimeout(function () { loadPack((n | 0) + 1); }, 3000); }); return PACKP; }
   /* Assemblage : une phrase absente du pack est reconstituée avec des morceaux de la vraie voix (nombres, prénoms, bouts de phrase),
      enchaînés sans trou sur l'horloge audio. Plus de voix robot. */
   var NORM = null, BUFC = {}, BUFN = [], SKIPW = {};
@@ -276,7 +276,7 @@
   function trimB(b) { var d = b.getChannelData(0), a = 0, e = d.length - 1, th = 0.008, sr = b.sampleRate; while (a < e && Math.abs(d[a]) < th) a++; while (e > a && Math.abs(d[e]) < th) e--; return { b: b, o: Math.max(0, a / sr - 0.03), d: Math.min(b.duration, (e - a) / sr + 0.1), env: envOf(b) }; }
   function getBuf(id) { if (BUFC[id]) return BUFC[id]; var p = Promise.race([fetch("voix/" + id + ".mp3"), new Promise(function (_, j) { setTimeout(function () { j(new Error("lent")); }, 9000); })]).then(function (r) { if (!r.ok) throw new Error("pack"); return r.arrayBuffer(); }).then(function (ab) { return new Promise(function (res, rej) { Aud.ctx.decodeAudioData(ab, res, rej); }); }).then(trimB);
     BUFC[id] = p; BUFN.push(id); if (BUFN.length > 70) delete BUFC[BUFN.shift()]; p.catch(function () { delete BUFC[id]; }); return p; }
-  function prefetch(text) { try { if (srv.tts || !PACK || !Aud.ctx || !cfg.voice || cfg.muted || FAST) return; splitText(text).slice(0, 2).forEach(function (pt) { var ids = plan(pt); if (ids) ids.forEach(getBuf); }); } catch (e) {} }
+  function prefetch(text) { try { if (!PACK || !Aud.ctx || !cfg.voice || cfg.muted || FAST) return; splitText(text).slice(0, 2).forEach(function (pt) { var ids = plan(pt); if (ids) ids.forEach(getBuf); }); } catch (e) {} }
   function heard() { var c = Aud.ctx; try { var o = c.getOutputTimestamp && c.getOutputTimestamp(); if (o && o.contextTime > 0) return o.contextTime; } catch (e) {} return c.currentTime - (c.baseLatency || 0.05) - (LITE ? 0.08 : 0.03); }
   function fetchBuf(who, text) {
     if (!srv.tts) { var id = PACK && PACK[packKey(text)]; if (id == null) return Promise.reject(new Error("hors pack")); return fetch("voix/" + id + ".mp3").then(function (r) { if (!r.ok) throw new Error("pack"); return r.arrayBuffer(); }).then(function (ab) { return new Promise(function (res, rej) { Aud.ctx.decodeAudioData(ab, res, rej); }); }); }
@@ -307,8 +307,9 @@
     var subName = opt.name ? opt.name : shown === "mc" ? name : (NX.PROFILES[shown] ? NX.PROFILES[shown].name : shown), started = false;
     var devil = shown === "mc" && subName === "Hadès";
     function begin(part) { if (opt.onPart) try { opt.onPart(part); } catch (e) {} if (!opt.big) showSub(subName, part); if (devil) { if (!opt.big) miniFace(true); faceTalk(true); } if (!started) { started = true; markTalk(shown); if (opt.onStart) try { opt.onStart(); } catch (e) {} } }
-    Voice.skipFlag = false; if (srv.solo && !PACK && PACKP && !FAST) await Promise.race([PACKP, sleep(3000)]);
-    if (!srv.tts && PACK && Aud.ctx && cfg.voice && !cfg.muted && !FAST) return speakPack(text, who, opt, begin, devil);
+    Voice.skipFlag = false; if (!PACK && PACKP && !FAST) await Promise.race([PACKP, sleep(srv.solo ? 3000 : 600)]);
+    /* La voix de Denise (pack) est prioritaire partout, même avec le serveur du PC : son instantané, bouche calée au millimètre. */
+    if (PACK && Aud.ctx && cfg.voice && !cfg.muted && !FAST && (!srv.tts || (who === "mc" && splitText(text).every(function (p) { return plan(p); })))) return speakPack(text, who, opt, begin, devil);
     var useTts = (srv.tts || PACK) && Aud.ctx && cfg.voice && !cfg.muted && !FAST;
     if (!useTts) begin(text);
     if (FAST) { await new Promise(function (r) { setTimeout(r, 15); }); hideSub(); markTalk(null); if (devil) { faceTalk(false); miniFace(false); } return; }
@@ -319,10 +320,10 @@
       if ((srv.tts || PACK) && Aud.ctx) {
         var parts = splitText(text), bufs = parts.map(function (p) { var q = fetchBuf(who, p); q.catch(function () {}); return q; });
         for (var i = 0; i < parts.length && !Voice.skipFlag; i++) {
-          var buf = null; try { buf = await bufs[i]; } catch (e) { if (srv.tts) throw e; } if (Voice.skipFlag) break; begin(parts[i]);
-          if (!buf) { Voice.src = null; await webSpeak(parts[i], who); continue; }
+          var buf = null; try { buf = await bufs[i]; } catch (e) { if (srv.tts) throw e; } if (Voice.skipFlag) break;
+          if (!buf) { begin(parts[i]); Voice.src = null; await webSpeak(parts[i], who); continue; }
           if (Aud.ctx.state !== "running") { try { await Promise.race([Aud.ctx.resume(), new Promise(function (r) { setTimeout(r, 800); })]); } catch (e) {} }
-          await new Promise(function (res) { var s = Aud.ctx.createBufferSource(), done = false; function fin() { if (!done) { done = true; res(); } } s.buffer = buf; s.connect(Aud.voice); Voice.src = s; s.onended = fin; setTimeout(fin, buf.duration * 1000 + 1500); s.start(); });
+          var t0 = Aud.ctx.currentTime + 0.06; await new Promise(function (res) { var s = Aud.ctx.createBufferSource(), done = false; function fin() { if (!done) { done = true; res(); } } s.buffer = buf; s.connect(Aud.voice); Voice.src = s; s.onended = fin; setTimeout(fin, buf.duration * 1000 + 1500); s.start(t0); if (who === "mc") Face.tl = [{ t0: t0, o: 0, d: buf.duration, env: envOf(buf) }]; var pi = parts[i]; sleep(Math.max(0, (t0 - heard()) * 1000)).then(function () { if (!done && !Voice.skipFlag) begin(pi); }); }); if (!started) begin(parts[i]); Face.tl = null;
           if (i < parts.length - 1 && !Voice.skipFlag) await new Promise(function (r) { setTimeout(r, opt.fast ? 150 : 380); });
         }
       } else if (window.speechSynthesis) { if (!Voice.ready) Voice.load();
@@ -844,7 +845,7 @@
     else if (Face.talk && !Face.tl) lvl = 0.12 + 0.18 * Math.max(0, Math.sin(t / 70)) * (Math.sin(t / 410) > -0.3 ? 1 : 0);
     Face.open += (lvl - Face.open) * (lvl > Face.open ? 0.6 : 0.3); paint();
   }
-  function paint() { var o = Math.max(0, Face.open); Face.list = Face.list.filter(function (f) { return f.isConnected; }); Face.list.forEach(function (f) { var m = f.querySelector(".dmouth"), im = f.querySelector(".dimg"); if (m) { m.style.transform = "translate(-50%,-30%) rotate(var(--rot)) scaleY(" + (0.08 + o * 1.45).toFixed(3) + ")"; m.style.opacity = o > 0.05 ? Math.min(0.95, 0.35 + o).toFixed(2) : "0"; } if (im) im.style.transform = "translateY(" + (o * 1.3).toFixed(2) + "%) rotate(" + (o * -0.9).toFixed(2) + "deg) scale(" + (1 + o * 0.012).toFixed(4) + ")"; f.classList.toggle("spk", o > 0.12); }); }
+  function paint() { var o = Math.max(0, Face.open); Face.list = Face.list.filter(function (f) { return f.isConnected; }); Face.list.forEach(function (f) { var m = f.querySelector(".dmouth"), im = f.querySelector(".dimg"); if (m) { m.style.transform = "translate(-50%,-30%) rotate(var(--rot)) scaleY(" + (0.12 + o * 0.62).toFixed(3) + ")"; m.style.opacity = o > 0.06 ? Math.min(0.75, 0.2 + o * 0.6).toFixed(2) : "0"; } if (im) im.style.transform = "translateY(" + (o * 1.3).toFixed(2) + "%) rotate(" + (o * -0.9).toFixed(2) + "deg) scale(" + (1 + o * 0.012).toFixed(4) + ")"; f.classList.toggle("spk", o > 0.12); }); }
   function faceTalk(on) { Face.talk = on; if (!Face.raf) Face.raf = requestAnimationFrame(faceLoop); }
   /* Plein écran : on découpe le portrait au format exact de l'écran, centré sur son regard. Plus aucun bord visible. */
   function fullWin(P) { var A = innerWidth / Math.max(1, innerHeight), ex = (P.eyes[0][0] + P.eyes[1][0]) / 2, ey = (P.eyes[0][1] + P.eyes[1][1]) / 2, Ww = Math.min(P.w, P.h * A); if (Ww < P.w * 0.6) Ww = P.w * 0.6; var Hw = Math.min(P.h, Ww / A), cl = function (v, a, b) { return Math.max(a, Math.min(b, v)); }, x0 = cl(ex - Ww * 0.5, 0, P.w - Ww), y0 = cl(ey - Hw * 0.32, 0, P.h - Hw); return { win: [x0, y0, x0 + Ww, y0 + Hw], lb: Hw / Ww < 0.97 / A }; }
@@ -870,13 +871,30 @@
   /* Décor d'apparition : fracture dimensionnelle traversée d'éclairs, fumée noire et rouge, sablier flottant (le sable remonte). */
   var FXS = ["fx-rift", "fx-smoke", "fx-rise", "fx-glitch", "fx-zoom"];
   function riftSvg() { var p = "", n = LITE ? 3 : 5; for (var k = 0; k < n; k++) { var x = 50 + (Math.random() - 0.5) * 30, y = 50 + (Math.random() - 0.5) * 20, a = Math.random() * 6.28, d = "M" + x.toFixed(1) + " " + y.toFixed(1); for (var j = 0; j < 7; j++) { a += (Math.random() - 0.5) * 1.1; x += Math.cos(a) * (6 + Math.random() * 8); y += Math.sin(a) * (6 + Math.random() * 8); d += " L" + x.toFixed(1) + " " + y.toFixed(1); } p += '<path pathLength="100" d="' + d + '"/>'; } return '<svg class="rift" viewBox="0 0 100 100" preserveAspectRatio="none">' + p + p.replace(/<path /g, '<path class="zap" ') + "</svg>"; }
-  function hourglass() { var g = ""; for (var k = 0; k < 9; k++) g += '<i style="left:' + (44 + Math.random() * 12).toFixed(0) + '%;animation-delay:' + (Math.random() * 1.6).toFixed(2) + 's"></i>'; return '<div class="hg"><svg viewBox="0 0 40 64"><path d="M5 3h30M5 61h30" stroke="#e0b866" stroke-width="3" stroke-linecap="round"/><path d="M9 5c0 15 21 18 21 27S9 44 9 59h22c0-15-21-18-21-27S31 20 31 5z" fill="rgba(255,70,70,.10)" stroke="#ff6a6a" stroke-width="1.4"/><path d="M12 8h16c-1 6-5 9-8 11-3-2-7-5-8-11z" fill="#ff2a3a"/><path d="M17 57h6l-3-4z" fill="#ff2a3a" opacity=".7"/></svg>' + g + "</div>"; }
+  /* Sablier ancien en verre soufflé : monture de bronze et bois, vrai sable qui s'écoule, puis il se retourne et recommence. */
+  function hourglass() {
+    var glass = "M15 10C15 33 27.4 42 28.6 50C27.4 58 15 67 15 90L45 90C45 67 32.6 58 31.4 50C32.6 42 45 33 45 10Z";
+    return '<div class="hg"><div class="hg-r"><svg viewBox="0 0 60 100"><defs>' +
+      '<linearGradient id="hgW" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a5a2b"/><stop offset=".45" stop-color="#e2b768"/><stop offset=".6" stop-color="#9a6a32"/><stop offset="1" stop-color="#3e2410"/></linearGradient>' +
+      '<linearGradient id="hgB" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4a2c12"/><stop offset=".35" stop-color="#f0cf86"/><stop offset=".6" stop-color="#a87436"/><stop offset="1" stop-color="#3a220e"/></linearGradient>' +
+      '<linearGradient id="hgS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe2a0"/><stop offset=".5" stop-color="#e0a04a"/><stop offset="1" stop-color="#a8641e"/></linearGradient>' +
+      '<radialGradient id="hgG" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="rgba(255,250,240,.22)"/><stop offset=".6" stop-color="rgba(255,220,190,.06)"/><stop offset="1" stop-color="rgba(255,190,160,.14)"/></radialGradient>' +
+      '<clipPath id="hgC"><path d="' + glass + '"/></clipPath></defs>' +
+      '<g clip-path="url(#hgC)"><rect class="hg-top" x="15" y="22" width="30" height="28" fill="url(#hgS)"/><path class="hg-bot" d="M15 90L15 80Q30 62 45 80L45 90Z" fill="url(#hgS)"/>' +
+      '<line class="hg-flow" x1="30" y1="49" x2="30" y2="90" stroke="#f3c477" stroke-width=".9" stroke-dasharray="1.2 1.4"/></g>' +
+      '<path d="' + glass + '" fill="url(#hgG)" stroke="rgba(255,236,215,.6)" stroke-width=".7"/>' +
+      '<path d="M18 13C18 30 25 39 27 46" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1" stroke-linecap="round"/><path d="M18 87C18 74 22 66 26 58" fill="none" stroke="rgba(255,255,255,.35)" stroke-width=".8" stroke-linecap="round"/>' +
+      '<rect x="7" y="7" width="3" height="86" rx="1.4" fill="url(#hgB)"/><rect x="50" y="7" width="3" height="86" rx="1.4" fill="url(#hgB)"/>' +
+      '<circle cx="8.5" cy="30" r="2" fill="url(#hgB)"/><circle cx="8.5" cy="70" r="2" fill="url(#hgB)"/><circle cx="51.5" cy="30" r="2" fill="url(#hgB)"/><circle cx="51.5" cy="70" r="2" fill="url(#hgB)"/>' +
+      '<rect x="3" y="2" width="54" height="7" rx="2.5" fill="url(#hgW)"/><rect x="3" y="91" width="54" height="7" rx="2.5" fill="url(#hgW)"/>' +
+      '<path d="M6 5.5h48M6 94.5h48" stroke="rgba(255,230,170,.45)" stroke-width=".6"/></svg></div></div>';
+  }
   function decor(o, mood) { var L = LITE ? FXS.filter(function (f) { return f !== "fx-smoke" && f !== "fx-rift"; }) : FXS, i; do { i = Math.floor(Math.random() * L.length); } while (L[i] === decor.last && L.length > 1); o.dataset.fx = decor.last = L[i]; o.insertAdjacentHTML("afterbegin", riftSvg()); var din = o.querySelector(".dv-in"); din.insertAdjacentHTML("beforeend", '<i class="smk s1"></i><i class="smk s2"></i>'); if (mood === "angry" || mood === "fury") o.insertAdjacentHTML("beforeend", hourglass()); }
   /* Hadès furieux avec son sablier (vidéos de l'utilisateur, voix et lèvres d'origine) : quand le joueur est toujours à zéro point. */
   var SABLIER = [["img/hades_sablier1.mp4", [[0.3, "Le temps passe… et moi, je joue avec lui."], [4.6, "Vous êtes toujours à zéro point ?"], [7.2, "Même mon sablier commence à s'impatienter !"], [9.5, "Ahahah !"]]],
     ["img/hades_sablier2.mp4", [[0.2, "Le temps passe… et moi, je joue avec lui."], [5.2, "Vous êtes toujours à zéro point ?"], [9.4, "Même mon sablier commence à s'impatienter !"], [12.2, "Ahahah !"]]]];
   var SAB_TXT = "Le temps passe… et moi, je joue avec lui. Vous êtes toujours à zéro point ? Même mon sablier commence à s'impatienter ! Ahahah !";
-  var NEANT = ["img/hades_neant.mp4", [[0.5, "Bienvenue au Néant…"], [2.2, "Ici, le temps m'appartient."], [4.0, "Les règles sont simples… encore faut-il les comprendre."], [7.2, "Toujours zéro point ? Ahahah !"], [9.3, "Vous allez finir par me plaire."]]];
+  var NEANT = ["img/hades_neant.mp4", [[0.5, "Bienvenue au Néant…"], [2.2, "Ici, le temps m'appartient."], [4.0, "Les règles sont simples… encore faut-il les comprendre."], [7.2, "Toujours zéro point ? Ahahah !"], [9.3, "Vous allez finir par me plaire."], [11.8, "Ahahah !"]]];
   var NEANT_TXT = "Bienvenue au Néant… Ici, le temps m'appartient. Les règles sont simples… encore faut-il les comprendre. Toujours zéro point ? Ahahah ! Vous allez finir par me plaire.";
   function preVid(u) { if (!preVid[u]) { preVid[u] = 1; try { fetch(u).catch(function () {}); } catch (e) {} } }
   function sablier() { var S = SABLIER[(sablier.n = (sablier.n || 0) + 1) % 2]; preVid(SABLIER[(sablier.n + 1) % 2][0]); return playVid(S, SAB_TXT); }

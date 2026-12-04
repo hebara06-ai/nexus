@@ -614,6 +614,25 @@ html.lite .intro button{animation:tagin .8s 2.9s both}
 .ltn{background:rgba(255,215,220,.45);animation:ltnF2 .75s ease-out forwards}
 @keyframes ltnF2{0%{opacity:0}6%{opacity:1}12%{opacity:.12}18%{opacity:.8}40%{opacity:.15}100%{opacity:0}}
 html.lite .ltn path{filter:none;stroke-width:.8}
+
+/* ===== Sablier en verre, yeux, bouche et fissures (demande du 04/12, 18 h) ===== */
+.dface .dgl{display:none!important}
+#devil .rift{display:none}
+html.lite .ltn path{display:none}
+.dface .dmouth{height:1.6%;border-radius:50%;background:radial-gradient(ellipse at 50% 40%,rgba(20,2,4,.85) 0,rgba(45,8,12,.55) 45%,rgba(60,10,16,0) 100%);mix-blend-mode:multiply}
+#devil .hg{width:min(15vw,92px);right:5%;bottom:20%;animation:hgFloat2 6s ease-in-out infinite;filter:drop-shadow(0 6px 14px rgba(0,0,0,.7)) drop-shadow(0 0 12px rgba(255,170,80,.35))}
+html.lite #devil .hg{filter:none}
+#devil .hg-r{animation:hgFlip 9s ease-in-out infinite;transform-origin:50% 50%}
+#devil .hg svg{display:block;width:100%;overflow:visible}
+#devil .hg-top{transform-origin:50% 50px;transform-box:view-box;animation:hgTop 9s linear infinite}
+#devil .hg-bot{transform-origin:50% 90px;transform-box:view-box;animation:hgBot 9s linear infinite}
+#devil .hg-flow{animation:hgFlow 9s linear infinite,hgGrain .35s linear infinite}
+@keyframes hgFloat2{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes hgFlip{0%,84%{transform:rotate(0)}100%{transform:rotate(180deg)}}
+@keyframes hgTop{0%{transform:scaleY(1)}80%,100%{transform:scaleY(0)}}
+@keyframes hgBot{0%{transform:scaleY(.02)}80%,100%{transform:scaleY(1)}}
+@keyframes hgFlow{0%,1%{opacity:0}3%,78%{opacity:1}81%,100%{opacity:0}}
+@keyframes hgGrain{to{stroke-dashoffset:-5.2}}
 </style>
 </head>
 <body>
@@ -621,8 +640,8 @@ html.lite .ltn path{filter:none;stroke-width:.8}
 <div id="topbtn"><button class="ghost sm" id="btnMute">Son</button><button class="ghost sm" id="btnSet">Réglages</button></div>
 <div id="app"></div>
 <div id="subtitle"></div><div id="toast"></div><div id="flash"></div>
-<script src="lexicon.js?v=202612041741"></script>
-<script src="engine.js?v=202612041741"></script>
-<script src="app.js?v=202612041741"></script>
+<script src="lexicon.js?v=202612041751"></script>
+<script src="engine.js?v=202612041751"></script>
+<script src="app.js?v=202612041751"></script>
 </body>
 </html>
