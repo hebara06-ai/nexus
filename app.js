@@ -692,8 +692,8 @@
     roundStart: function (r) { return r === 1 ? "La première manche commence. Ouvrez votre enveloppe, et choisissez votre mot en secret." : r === 2 ? "La deuxième manche commence. Tous les points comptent désormais double." : "Troisième et dernière manche. Tous les points comptent triple. C'est maintenant que tout se joue."; },
     envelope: "Choisissez votre mot parmi ceux de votre enveloppe. Personne d'autre ne les voit.",
     turn: function (g, human, n) { return human ? pick(["C'est à vous, " + n + ". Votre mot secret est devant vous. Donnez vos indices.", n + ", c'est vous qui donnez les indices. Protégez votre secret."]) : pick([g + " donne les indices. Observez attentivement sa stratégie.", "À " + g + " de jouer. Quels indices allons-nous découvrir ?"]); },
-    hit: function (w, s) { return pick(["L'indice atteint " + fmtSay(s) + ". Le seuil est franchi. Enquêteurs, à vous de jouer.", "Le seuil est franchi : " + fmtSay(s) + ". La phase d'indices est terminée."]); },
-    autoHint: function (w, s) { return "Le seuil n'a pas été atteint. Le système révèle un indice très proche, à " + fmtSay(s) + "."; },
+    hit: function (w, s) { return hintSay(w, s) + " " + pick(["Le seuil est franchi. Enquêteurs, à vous de jouer.", "Le seuil est franchi. La phase d'indices est terminée."]); },
+    autoHint: function (w, s) { return "Le seuil n'a pas été atteint. Le système révèle un indice très proche. " + hintSay(w, s); },
     guessStart: function (t) { return "Les enquêteurs ont " + t + " pour répondre. Chaque réponse reste secrète jusqu'à la révélation."; },
     low: ["Il ne vous reste que quelques secondes.", "Votre temps est presque écoulé."],
     foundYou: function (p) { return pick(["Félicitations. Votre raisonnement vous rapproche de la victoire.", "Excellente déduction. Vous marquez " + p + (p > 1 ? " points." : " point.")]); },
@@ -1433,11 +1433,14 @@
       while (!done) { await sleep(1100 + Math.random() * 900); if (ui.abort) return; var res = G.aiHint(); var vh = refresh(); await afterHint(res.hint, res.phaseEnded, pr); done = res.phaseEnded; if (!done) chatter(vh, vh.giverId, 0.3); }
     }
   }
+  /* Le maître du jeu lit chaque indice à voix haute, avec la voix de Denise : « Parc : 88 virgule 7 pour cent. » */
+  function decSay(x) { var t = Math.round(x * 10) / 10, e = Math.floor(t), d = Math.round((t - e) * 10); return d ? e + " virgule " + d + " pour cent" : e + " pour cent"; }
+  function hintSay(w, s) { var W = String(w || ""), ok = W && (!PACK || srv.tts || plan(W)); return (ok ? W.charAt(0).toUpperCase() + W.slice(1) + ". " : "") + decSay(s) + "."; }
   async function afterHint(h, ended, aiProf) {
     var gp = G.view().players[G.view().giverId]; Aud.play(h.s >= 95 ? "hit" : "ok"); await spot(gp, h.w, h.s, h.s >= 95); logLine(gp.name + " → « " + h.w + " » : " + fmt(h.s));
     if (h.auto) await say(MC.autoHint(h.w, h.s)); else if (h.s >= 95) { Cine.riser(1.2); await say(MC.hit(h.w, h.s)); }
-    else if (aiProf) { if (Math.random() < 0.4) await say(pick(AIC[aiProf].hint), aiProf, { soft: true }); }
-    else say(fmtSay(h.s) + ".", "mc", { soft: true });
+    else if (aiProf) { await say(hintSay(h.w, h.s), "mc", { soft: true }); if (Math.random() < 0.25) await say(pick(AIC[aiProf].hint), aiProf, { soft: true }); }
+    else say(hintSay(h.w, h.s), "mc", { soft: true });
   }
   async function stepGuess() {
     var v = refresh(); stopTimer(); setInput(false); Cine.set("think");
