@@ -494,6 +494,10 @@ select{font-family:"Cormorant Garamond",Georgia,serif!important;font-weight:700;
 body.quake #app,body.quake #devil .dv-nm{animation:quake .6s cubic-bezier(.36,.07,.19,.97) both}
 @keyframes quake{10%,90%{transform:translate(-2px,1px)}20%,80%{transform:translate(4px,-2px)}30%,50%,70%{transform:translate(-7px,3px)}40%,60%{transform:translate(7px,-3px)}}
 .dface.angry.spk .dimg{filter:brightness(1.12) saturate(1.25) drop-shadow(0 0 18px rgba(255,30,0,.55))}
+/* --- Hadès : vidéo du sablier --- */
+#devil.vid .dv-in{width:min(calc(100vh - 170px),88vw)}
+#devil.vid video{display:block;width:100%;border-radius:18px;box-shadow:0 0 0 1px rgba(255,60,40,.4),0 0 70px rgba(255,20,0,.5);background:#000}
+.dface.fury .dgl{width:10%;padding-top:10%;opacity:1;animation:dRage .3s ease-in-out infinite alternate}
 </style>
 </head>
 <body>
@@ -501,8 +505,8 @@ body.quake #app,body.quake #devil .dv-nm{animation:quake .6s cubic-bezier(.36,.0
 <div id="topbtn"><button class="ghost sm" id="btnMute">Son</button><button class="ghost sm" id="btnSet">Réglages</button></div>
 <div id="app"></div>
 <div id="subtitle"></div><div id="toast"></div><div id="flash"></div>
-<script src="lexicon.js?v=202612041625"></script>
-<script src="engine.js?v=202612041625"></script>
-<script src="app.js?v=202612041625"></script>
+<script src="lexicon.js?v=202612041632"></script>
+<script src="engine.js?v=202612041632"></script>
+<script src="app.js?v=202612041632"></script>
 </body>
 </html>
