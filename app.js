@@ -27,10 +27,45 @@
   setInterval(reprobe, 4000);
   var srvProbe = (location.protocol.indexOf("http") === 0 ? getJSON("/health").then(function (h) { srv.tts = !!h.tts; srv.stt = !!h.stt; srv.sem = !!h.sem; srv.mot = !!h.sem; }).catch(function () { srv.sem = true; srv.solo = true; }) : Promise.resolve())
     .then(function () { if (!srv.sem) return; return getJSON(srv.solo ? "semdata.json" : "/semdata").catch(function () { return getJSON("semdata.json"); }).then(function (d) { if (d && d.words) { NX.enableSem(d); } else srv.sem = false; }).catch(function () { srv.sem = false; }); })
-    .then(function () { srv.ready = true; });
+    .then(function () { srv.ready = true; if (srv.solo) setTimeout(loadLM, 8000); });
 
   /* Vérifie / corrige un mot ou une expression. Aucune liste noire : tout mot du dictionnaire français est admis. */
   var THEMES = [["Tous les mots", []], ["Animaux", ["animal", "chien", "lion", "cheval", "loup"]], ["Oiseaux", ["oiseau", "aigle", "hibou", "moineau"]], ["Mer et vie marine", ["mer", "poisson", "requin", "baleine", "corail"]], ["Nature et verdure", ["forêt", "arbre", "herbe", "feuille", "jardin"]], ["Fleurs", ["fleur", "rose", "tulipe", "pétale"]], ["Architecture", ["architecture", "cathédrale", "pont", "colonne", "château"]], ["Sports", ["sport", "football", "tennis", "natation", "rugby"]], ["Musique", ["musique", "guitare", "piano", "opéra", "chanson"]], ["Religions", ["religion", "église", "mosquée", "prière", "dieu"]], ["Inventeurs et science", ["inventeur", "science", "électricité", "machine", "découverte"]], ["Peintres et art", ["peintre", "peinture", "tableau", "musée", "sculpture"]], ["Écrivains et livres", ["écrivain", "roman", "poème", "livre", "théâtre"]]];
+  /* Sans le PC : vérification des mots personnels avec le pack embarqué (30 000 mots courants, mêmes vecteurs que le serveur). */
+  var LM = null;
+  function loadLM() {
+    if (LM) return LM;
+    LM = Promise.all([fetch("motlist.txt").then(function (r) { return r.text(); }), fetch("motvec.bin").then(function (r) { return r.arrayBuffer(); })]).then(function (x) {
+      var words = x[0].split(/\r?\n/), n = words.length, D = 300, q = new Int8Array(x[1], 0, n * D), sc = new Float32Array(x[1].slice(n * D)), idx = {};
+      for (var i = 0; i < n; i++) if (!(words[i] in idx)) idx[words[i]] = i;
+      return { words: words, idx: idx, q: q, sc: sc, D: D };
+    });
+    LM.catch(function () { LM = null; }); return LM;
+  }
+  function levD(a, b) { if (Math.abs(a.length - b.length) > 1) return 9; var p = [], i, j; for (j = 0; j <= b.length; j++) p[j] = j; for (i = 1; i <= a.length; i++) { var c = [i]; for (j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; }
+  var LSTOP = { le: 1, la: 1, les: 1, l: 1, de: 1, du: 1, des: 1, d: 1, un: 1, une: 1, et: 1, "à": 1, a: 1, au: 1, aux: 1, en: 1, sur: 1, sous: 1, dans: 1, par: 1, pour: 1, avec: 1, sans: 1, ce: 1, se: 1, s: 1, qu: 1, que: 1 };
+  async function localMot(text) {
+    var raw = text.replace(/\s+/g, " ").trim().slice(0, 80); if (/\d/.test(raw)) return { ok: false, msg: "Utilisez uniquement des lettres." };
+    var toks = raw.toLowerCase().split(/[\s'’]+/).filter(Boolean); if (!toks.length) return null;
+    var M = await loadLM(), fixed = [], auto = false;
+    for (var t = 0; t < toks.length; t++) {
+      var w = toks[t]; if (!/^[a-zàâäçéèêëîïôöùûüÿœæ-]+$/.test(w)) return { ok: false, msg: "Utilisez uniquement des lettres." };
+      if (w in M.idx || w.split("-").every(function (p) { return !p || p in M.idx || LSTOP[p]; }) || LSTOP[w]) { fixed.push(w); continue; }
+      var best = null; for (var i = 0; i < M.words.length && !best; i++) { var c = M.words[i]; if (c[0] === w[0] && levD(c, w) <= 1) best = c; }
+      if (best) { fixed.push(best); auto = true; continue; }
+      var sug = []; for (var k = 0; k < M.words.length && sug.length < 3; k++) { var c2 = M.words[k]; if (Math.abs(c2.length - w.length) <= 2 && c2.slice(0, 2) === w.slice(0, 2) && levD(c2.slice(0, w.length + 1), w) <= 2) sug.push(c2); }
+      return { ok: false, suggestions: sug, msg: "Je ne connais pas ce mot." };
+    }
+    var use = fixed.filter(function (x) { return !LSTOP[x]; }); if (!use.length) use = fixed;
+    var v = new Float32Array(M.D), cnt = 0;
+    use.forEach(function (x) { x.split("-").forEach(function (p) { var id = M.idx[p]; if (id === undefined) return; var s = M.sc[id], o = id * M.D; for (var d = 0; d < M.D; d++) v[d] += M.q[o + d] * s; cnt++; }); });
+    if (!cnt) return { ok: false, rare: true, msg: "Mot reconnu mais trop rare pour le moteur de proximité." };
+    var nn = 0; for (var d2 = 0; d2 < M.D; d2++) nn += v[d2] * v[d2]; nn = Math.sqrt(nn) || 1;
+    var i16 = new Int16Array(M.D); for (var d3 = 0; d3 < M.D; d3++) i16[d3] = Math.max(-32767, Math.min(32767, Math.round(v[d3] / nn * 16000)));
+    var by = new Uint8Array(i16.buffer), bin = ""; for (var b = 0; b < by.length; b++) bin += String.fromCharCode(by[b]);
+    var word = fixed.join(" "), key = NX.addVec(word, btoa(bin));
+    return { ok: true, key: key, word: word, auto: auto || word !== raw.toLowerCase(), from: raw };
+  }
   async function lookupWord(text) {
     text = String(text || "").trim();
     if (!text) return { ok: false, msg: "" };
@@ -43,6 +78,7 @@
         return { ok: false, suggestions: r.suggestions || [], msg: "Je ne connais pas ce mot." };
       } catch (e) { /* serveur indisponible : repli local */ }
     }
+    if (srv.sem) { try { var lw = await localMot(text); if (lw) return lw; } catch (e) {} }
     var c = NX.correct(text);
     if (c.ok) return { ok: true, key: c.key, word: c.word, auto: !!c.auto, from: c.from };
     return { ok: false, suggestions: c.suggestions || [], msg: "Mot absent du lexique hors ligne." };
