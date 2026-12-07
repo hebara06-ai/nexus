@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#070b16">
+<link rel="apple-touch-icon" href="icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="NEXUS"><meta name="format-detection" content="telephone=no">
 <title>NEXUS — Le Mot Caché</title>
 <style>
-@font-face{font-family:Cinzel;src:url(fonts/Cinzel.ttf);font-weight:400 900;font-display:swap}
-@font-face{font-family:"Cormorant Garamond";src:url(fonts/Cormorant.ttf);font-weight:300 700;font-style:normal;font-display:swap}
-@font-face{font-family:"Cormorant Garamond";src:url(fonts/CormorantItalic.ttf);font-weight:300 700;font-style:italic;font-display:swap}
+/* Polices : WOFF2 allégées (latin + français + ponctuation, ~200 Ko au lieu de ~2 Mo), TTF complets en secours */
+@font-face{font-family:Cinzel;src:url(fonts/Cinzel.woff2) format("woff2"),url(fonts/Cinzel.ttf) format("truetype");font-weight:400 900;font-display:swap}
+@font-face{font-family:"Cormorant Garamond";src:url(fonts/Cormorant.woff2) format("woff2"),url(fonts/Cormorant.ttf) format("truetype");font-weight:300 700;font-style:normal;font-display:swap}
+@font-face{font-family:"Cormorant Garamond";src:url(fonts/CormorantItalic.woff2) format("woff2"),url(fonts/CormorantItalic.ttf) format("truetype");font-weight:300 700;font-style:italic;font-display:swap}
 
 :root{--bg:#120307;--panel:#3a0a15;--panel2:#4e101e;--line:rgba(200,16,46,.38);--gold:#c8102e;--gold2:#ffffff;--txt:#fbf3f4;--mut:#c49ea4;--ok:#3fd49b;--bad:#ef5d52;--blue:#ff4d5e;--r:12px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -372,7 +374,7 @@ html.lite #hades .hp-ring{box-shadow:none}
 #devil .dv-bg{position:absolute;inset:0;background:url(img/diable_scene.webp) center/cover no-repeat;opacity:.28;filter:blur(2px)}
 #devil.out{animation:dvOut .45s ease-in both}
 @keyframes dvOut{from{opacity:1}to{opacity:0}}
-#devil .dv-in{position:relative;width:min(calc((100vh - 150px) / 1.47),72vw);animation:dvRise .7s cubic-bezier(.2,1.2,.4,1) both}
+#devil .dv-in{position:relative;width:min(calc((var(--vh,100vh) - 150px) / 1.47),72vw);animation:dvRise .7s cubic-bezier(.2,1.2,.4,1) both}
 @keyframes dvRise{from{opacity:0;transform:translateY(40px) scale(.9)}to{opacity:1;transform:none}}
 #devil .dv-nm{position:relative;margin-top:10px;font:900 clamp(.9rem,2.6vw,1.2rem) Cinzel,Georgia,serif;letter-spacing:.5em;padding-left:.5em;color:#ff5a3a;text-shadow:0 0 12px rgba(255,40,0,.7)}
 #devil .dv-cap{position:relative;margin-top:4px;max-width:88vw;min-height:2.6em;text-align:center;font:600 clamp(1.05rem,3.6vw,1.6rem) "Cormorant Garamond",Georgia,serif;color:#ffe9c4;text-shadow:0 2px 10px #000}
@@ -496,7 +498,7 @@ body.quake #devil .dv-nm,body.quake #devil .dv-bg{animation:quake .6s cubic-bezi
 @keyframes quake{10%,90%{transform:translate(-2px,1px)}20%,80%{transform:translate(4px,-2px)}30%,50%,70%{transform:translate(-7px,3px)}40%,60%{transform:translate(7px,-3px)}}
 .dface.angry.spk .dimg{filter:brightness(1.12) saturate(1.25) drop-shadow(0 0 18px rgba(255,30,0,.55))}
 /* --- Hadès : vidéo du sablier --- */
-#devil.vid .dv-in{width:min(calc(100vh - 170px),88vw)}
+#devil.vid .dv-in{width:min(calc(var(--vh,100vh) - 170px),88vw)}
 #devil.vid video{display:block;width:100%;border-radius:18px;box-shadow:0 0 0 1px rgba(255,60,40,.4),0 0 70px rgba(255,20,0,.5);background:#000}
 .dface.fury .dgl{width:10%;padding-top:10%;opacity:1;animation:dRage .3s ease-in-out infinite alternate}
 /* ===== Hadès « surgi du Néant » : sans cadre, fondu dans l'écran ===== */
@@ -637,6 +639,69 @@ html.lite #devil .hg{filter:none}
 /* Vidéos d'Hadès : rien d'inutile par-dessus, pour une lecture fluide en pleine qualité sur la tablette */
 html #devil.vid.full .dv-bg{display:none!important}
 html.lite #devil.vid .dv-cap,html.lite #devil.vid .dv-nm{text-shadow:0 2px 3px #000}
+
+/* iPhone (encoche, barre d'accueil) : viewport-fit=cover → marges de sécurité ; ailleurs env() vaut 0 et rien ne change */
+@supports (padding:max(0px)){
+#app{padding-top:max(8px,env(safe-area-inset-top));padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right));padding-bottom:max(10px,env(safe-area-inset-bottom))}
+body.inroom #app{padding-top:max(5px,env(safe-area-inset-top))!important;padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right));padding-bottom:max(6px,env(safe-area-inset-bottom))}
+#topbtn{top:max(5px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}
+#mw{top:calc(44px + env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}
+#toast{top:calc(96px + env(safe-area-inset-top))}
+#subtitle{bottom:max(6px,env(safe-area-inset-bottom))}
+@media (min-height:561px){body.inroom #subtitle{top:calc(50px + env(safe-area-inset-top))}}
+@media (max-height:560px){body.inroom #subtitle{bottom:calc(52px + env(safe-area-inset-bottom))}}
+}
+/* Bandeau d'erreur (écran figé uniquement) */
+#nxErr{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:9999;display:flex;gap:10px;align-items:center;background:#2a0710;color:#fff;border:1px solid #d6b25e;border-radius:12px;padding:8px 14px;font:600 .95rem/1.2 Georgia,serif;box-shadow:0 6px 24px rgba(0,0,0,.6)}
+#nxErr button{padding:6px 12px;border-radius:9px;border:0;background:#d6b25e;color:#1a0306;font-weight:700;cursor:pointer}
+/* ===== Lisibilité et accessibilité (contraste, cibles tactiles, Lecture facile, Animations calmes) ===== */
+/* Bouton principal : texte blanc sur un rouge franc et sombre (l'ancien dégradé partait du blanc en haut : illisible). */
+button{background:linear-gradient(180deg,#b81a33,#8e0f22);color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.4)}
+button.ghost{text-shadow:none}
+button:focus-visible{outline:3px solid #ffd25e;outline-offset:2px}
+/* Cibles tactiles d'au moins 48 px sans déplacer la mise en page : zone de toucher invisible autour des petits boutons. */
+#topbtn button,#hud button,button.sm{position:relative}
+#topbtn button::after,#hud button::after,button.sm::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,48px);height:max(100%,48px);transform:translate(-50%,-50%)}
+/* Question posée (#ask) : réponses bien espacées et grandes, bouton en cours de lecture, correction ✔/✘ */
+#ask .ao{gap:12px}
+#ask .ao button{min-height:48px}
+#ask .ao button.rd{outline:3px solid #ffd25e;outline-offset:2px}
+#ask .ao button.good{background:#1d7a3a;color:#fff;border:2px solid #7ee2a0;opacity:1}
+#ask .ao button.bad{background:#9b1c1c;color:#fff;border:2px solid #ffb3b3;opacity:1}
+#ask .ao button.dim{opacity:.45}
+#ask .ao button small{display:block;font-size:.72rem;font-weight:400;opacity:.9}
+#ask .ax{margin-top:12px;text-align:left;font-size:1rem;line-height:1.45;background:rgba(0,0,0,.3);border-radius:10px;padding:10px 12px}
+#ask .ax p{margin:0 0 8px}
+#ask.revu .ao button:disabled{cursor:default}
+#ask .am button{min-height:40px}
+/* Lecture facile : police simple sans empattement, +20 %, interligne 1,6, pas de majuscules espacées */
+html.easy body{font-size:120%;line-height:1.6}
+html.easy body,html.easy body *{font-family:"Segoe UI",Roboto,Arial,system-ui,sans-serif!important;letter-spacing:normal!important;text-transform:none!important;font-variant:normal!important}
+html.easy #ask .aq{font-size:1.25rem;line-height:1.6}
+html.easy #ask .ao button{font-size:1.1rem}
+html.easy #subtitle{font-size:1.2em;line-height:1.6}
+html.easy p,html.easy li{line-height:1.6}
+/* Animations calmes (réglage) ou préférence système « réduire les animations » : ni flashs, ni pulsations, ni secousses */
+html.calm *,html.calm *::before,html.calm *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+html.calm #flash{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}#flash{display:none!important}}
+/* Mode petit enfant : ambiance plus claire et douce, pas de fumée ni d'orage autour d'Hadès */
+html.petit body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(circle at 50% 15%,rgba(255,226,180,.16),rgba(140,190,255,.08) 60%,rgba(255,255,255,.04))}
+html.petit #devil .smk{display:none}
+html.petit #devil .dv-bg{filter:brightness(1.25) saturate(.8)}
+/* Options de table (équipes, voix haute), bandeau des équipes, désignation orale */
+.optl{display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:.85rem;cursor:pointer;line-height:1.3;text-transform:none;letter-spacing:normal;font-variant:normal}
+.optl input{margin-top:2px;width:18px;height:18px;flex:none}
+.htm{padding:5px;border-radius:8px;background:rgba(22,3,8,.8);color:var(--txt);border:1px solid var(--line)}
+#teamBar{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:3px 0}
+#teamBar .tm{border:1px solid var(--tc,#888);border-radius:99px;padding:2px 10px;font-size:.82rem;background:rgba(0,0,0,.35)}
+#teamBar .tm b{color:var(--tc,#fff)}
+#teamBar .tm.lead{box-shadow:0 0 10px var(--tc,#fff)}
+.oralList{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:8px}
+.oralP{display:flex;align-items:center;gap:6px;padding:8px 12px;min-height:44px}
+.oralP .av{width:28px;height:28px;font-size:.8rem}
+.oralP.on{background:linear-gradient(180deg,#3fd49b,#1f8a5f);color:#fff;border-color:#3fd49b}
+.oralP.on span::after{content:" ✔"}
 </style>
 </head>
 <body>
@@ -644,8 +709,23 @@ html.lite #devil.vid .dv-cap,html.lite #devil.vid .dv-nm{text-shadow:0 2px 3px #
 <div id="topbtn"><button class="ghost sm" id="btnMute">Son</button><button class="ghost sm" id="btnSet">Réglages</button></div>
 <div id="app"></div>
 <div id="subtitle"></div><div id="toast"></div><div id="flash"></div>
-<script src="lexicon.js?v=202612042107"></script>
-<script src="engine.js?v=202612042107"></script>
-<script src="app.js?v=202612042107"></script>
+<script>/* Filet de sécurité : toute erreur inattendue est notée (localStorage « nexus_err_last ») ; un bandeau « Recharger »
+   n'apparaît que si l'écran semble figé (aucun bouton ni champ visible), une seule fois par visite : jamais pendant une partie normale. */
+(function () {
+  var shown = false, n = 0;
+  function frozen() { var a = document.getElementById("app"); return !document.getElementById("devil") && !(a && a.querySelector("button,input,select,textarea,a[href]")); }
+  function banner() { if (shown || !document.body) return; shown = true; var d = document.createElement("div"); d.id = "nxErr"; d.setAttribute("role", "alert");
+    d.innerHTML = '<span>Un problème est survenu</span> <button type="button">Recharger</button>'; d.querySelector("button").onclick = function () { location.reload(); }; document.body.appendChild(d); }
+  function rec(m) {
+    try { localStorage.setItem("nexus_err_last", JSON.stringify({ quand: new Date().toISOString(), msg: String(m).slice(0, 600), page: location.pathname + location.search, nav: navigator.userAgent })); } catch (e) {}
+    if (shown || ++n > 30) return; /* vérifié deux fois : un écran en cours de changement n'est pas « figé » */
+    setTimeout(function () { if (frozen()) setTimeout(function () { if (frozen()) banner(); }, 2500); }, 1500);
+  }
+  window.addEventListener("error", function (e) { if (!e || (!e.message && !e.error)) return; rec((e.message || e.error) + " @ " + (e.filename || "") + ":" + (e.lineno || 0) + ":" + (e.colno || 0)); });
+  window.addEventListener("unhandledrejection", function (e) { var r = e && e.reason; rec("Promesse rejetée : " + ((r && (r.stack || r.message)) || r)); });
+})();</script>
+<script src="lexicon.js?v=202612072116"></script>
+<script src="engine.js?v=202612072116"></script>
+<script src="app.js?v=202612072116"></script>
 </body>
 </html>

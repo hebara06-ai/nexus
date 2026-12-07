@@ -74,6 +74,8 @@
     var all = decodeVec(data.vec), dim = data.dim; VEC = {}; DISPLAY = {};
     data.words.forEach(function (w, i) { var k = norm(w); if (!VEC[k]) { VEC[k] = all.subarray(i * dim, (i + 1) * dim); DISPLAY[k] = w; } });
     VOCAB = Object.keys(VEC).sort(); POOL = data.pool.map(norm).filter(function (k) { return !!VEC[k]; });
+    NIV = {}; if (data.niv && data.niv.length === data.pool.length) data.pool.forEach(function (w, i) { NIV[norm(w)] = data.niv[i]; }); // 1 facile, 2 moyen, 3 difficile
+    THEMES_POOL = {}; if (data.th && data.themes && data.th.length === data.pool.length) data.pool.forEach(function (w, i) { var t = data.themes[data.th[i]], k = norm(w); if (t && data.th[i] && VEC[k]) (THEMES_POOL[t] = THEMES_POOL[t] || []).push(k); });
     NX.poolSize = POOL.length; SEMMODE = true; SEM_VERSION = "sem-2.0"; NX.SEM_VERSION = SEM_VERSION; return VOCAB.length;
   };
   NX.addVec = function (display, b64) { var k = norm(display); VEC[k] = decodeVec(b64); DISPLAY[k] = display; return k; };
@@ -160,7 +162,41 @@
   NX.h32 = h32;
 
   /* ---------- pool d'enveloppes ---------- */
-  var POOL = [];
+  var POOL = [], NIV = {}, THEMES_POOL = {};
+  /* Mots secrets rangés par thème (champs « th » / « themes » de semdata.json) : { "oiseaux": ["aigle", …], … } (clés normalisées). */
+  NX.themesPool = function () { var o = {}; for (var t in THEMES_POOL) o[t] = THEMES_POOL[t].slice(); return o; };
+  /* Mots secrets selon le niveau des joueurs et la force des IA (champ « niv » de semdata.json) :
+     enfant = mots faciles (1) ; ado = faciles + moyens (1-2) ; adulte : Débutant 1-2, Intermédiaire tout, Expert 2-3, Maître 3 (rares, abstraits, spécialisés). */
+  function poolNiveau(level, diff, jset, need) {
+    if (!Object.keys(NIV).length) return null;
+    function de(a, b) { return POOL.filter(function (w) { var n = NIV[w] || 2; return n >= a && n <= b; }); }
+    var p = level === "enfant" ? de(1, 1).concat(jset.filter(function (w) { return NIV[w] !== 1; }))
+      : level === "ado" ? de(1, 2)
+      : diff === "debutant" ? de(1, 2) : diff === "expert" ? de(2, 3) : diff === "maitre" ? de(3, 3) : POOL.slice();
+    if (p.length < need * 3 && level === "adulte" && diff === "maitre") p = de(2, 3);
+    return p.length >= need ? p : null;
+  }
+  NX.niveauMot = function (w) { return NIV[norm(w)] || null; };
+  /* Thèmes choisis à la main (semdata) pour l'écran de sélection : les « (suite) » sont fusionnés, les étiquettes internes écartées. */
+  function curKey(t) { var k = String(t).replace(/\s*\(suite\)\s*$/, ""); return k === "sports" ? "sport" : k; }
+  NX.curatedThemes = function () {
+    var o = {}; for (var t in THEMES_POOL) { if (/^\(|voisins/.test(t)) continue; var k = curKey(t); o[k] = (o[k] || 0) + THEMES_POOL[t].length; }
+    return Object.keys(o).sort(function (a, b) { return a.localeCompare(b, "fr"); }).map(function (k) { return { key: k, label: k.charAt(0).toUpperCase() + k.slice(1), n: o[k] }; });
+  };
+  NX.curatedWords = function (key) { var out = []; for (var t in THEMES_POOL) if (curKey(t) === key) THEMES_POOL[t].forEach(function (w) { if (out.indexOf(w) < 0) out.push(w); }); return out; };
+  /* Mots faciles pour le niveau « enfant » (s'ajoutent à NX.JUNIOR ; seuls ceux présents dans le pool sont gardés). */
+  var ENFANT = ("abeille araignée aquarium arrosoir astronaute baleine ballon banane bébé biscuit bougie bouteille cadeau camion canard " +
+    "carotte cartable cerise chaise chameau champignon chanson chapeau chaton chaussette chaussure cheval chocolat chiot citron citrouille " +
+    "clown coccinelle cochon confiture coq couronne crayon crocodile dauphin dent dinosaure doudou écureuil éléphant escargot fenêtre ferme " +
+    "fourmi fraise frite gâteau grenouille guitare hamster hérisson hibou jouet lait lapin licorne lion loup luge magicien manteau melon moto " +
+    "mouton nuage ours ourson panda papillon parapluie pastèque pantalon perroquet piano pingouin pirate pizza plage poire pompier poney poule " +
+    "poussin poupée prince reine robot sable sandwich serpent singe ski sorcier souris tarte tigre tomate tortue tracteur trottinette vache " +
+    "valise yaourt vacances balançoire bonhomme cirque dessert docteur fourchette cuillère gant lampe miroir mouche nid oreiller pyjama requin " +
+    "savon seau stylo tasse téléphone bus hélicoptère gare tente piscine parc noël lutin renne traîneau cabane football tennis judo danse " +
+    "cheminée chocolat clé couteau étoile fleur fromage glace jardin lit livre maison mer neige oiseau orange pain pluie pomme poisson " +
+    "porte robe roi soleil lune sapin table train vélo voiture avion bateau école famille fête jeu " +
+    "chat chien abricot ananas kiwi framboise sorbet cygne aigle paon phoque homard crabe crevette poulpe château chevalier " +
+    "fusée planète orage tonnerre arbre forêt fleuve île désert montagne cactus tulipe rose muguet citrouille").split(" ");
   NX.LEX_DATA.split("\n").forEach(function (l) { POOL.push(norm(l.split("|")[0])); });
   NX.poolSize = POOL.length;
 
@@ -206,13 +242,46 @@
 
   var THC = {};
   /* Thème : mots du lexique les plus proches (sens) d'une liste de mots-graines. */
-  NX.themePool = function (seeds) {
+  /* univ (facultatif) : liste de mots où chercher (par défaut tout le vocabulaire) ; n : nombre de mots gardés (220 par défaut). */
+  NX.themePool = function (seeds, univ, n) {
     var ks = seeds.map(norm).filter(function (k) { return VEC[k]; }); if (!SEMMODE || !ks.length) return null;
-    var id = ks.join(",") + VOCAB.length; if (THC[id]) return THC[id];
+    var U = univ || VOCAB, N = n || 220, id = ks.join(",") + "|" + (univ ? "p" + U.length : VOCAB.length) + "|" + N; if (THC[id]) return THC[id];
     var sc = [];
-    for (var i = 0; i < VOCAB.length; i++) { var w = VOCAB[i], b = 0; if (w.length < 3) continue; for (var j = 0; j < ks.length; j++) { var s = w === ks[j] ? 100 : semScore(w, ks[j]); if (s > b) b = s; } sc.push([w, b]); }
+    for (var i = 0; i < U.length; i++) { var w = U[i], b = 0; if (w.length < 3) continue; for (var j = 0; j < ks.length; j++) { var s = w === ks[j] ? 100 : semScore(w, ks[j]); if (s > b) b = s; } sc.push([w, b]); }
     sc.sort(function (a, b) { return b[1] - a[1]; });
-    return THC[id] = sc.slice(0, 220).map(function (x) { return x[0]; });
+    return THC[id] = sc.slice(0, N).map(function (x) { return x[0]; });
+  };
+
+  /* ---------- mémoire des mots déjà tombés : évite de revoir les mêmes mots secrets d'une partie à l'autre ---------- */
+  var VUS_CLE = "nx_vus", VUS_MEM = [];
+  function vusMax() { return Math.max(20, Math.min(1000, Math.round(POOL.length * 0.6))); }
+  function vusLire() {
+    try { var s = root.localStorage && root.localStorage.getItem(VUS_CLE); if (s) { var a = JSON.parse(s); if (Array.isArray(a)) VUS_MEM = a; } } catch (e) {}
+    return VUS_MEM.slice();
+  }
+  /* Note des mots comme « vus » (le plus récent à la fin) et ne garde que les plus récents. */
+  function vusNoter(ws) {
+    var a = vusLire(), m = vusMax();
+    ws.forEach(function (w) { var i = a.indexOf(w); if (i >= 0) a.splice(i, 1); a.push(w); });
+    if (a.length > m) a.splice(0, a.length - m);
+    VUS_MEM = a;
+    try { if (root.localStorage) root.localStorage.setItem(VUS_CLE, JSON.stringify(a)); } catch (e) {}
+  }
+  /* Range une liste : d'abord les mots jamais vus (mélangés), puis les déjà vus, du plus ancien au plus récent. */
+  function fraisDabord(liste, melange) {
+    var a = vusLire(), age = {};
+    for (var i = 0; i < a.length; i++) age[a[i]] = i + 1;
+    var neufs = melange(liste.filter(function (w) { return !age[w]; }));
+    var vus = melange(liste.filter(function (w) { return !!age[w]; })).sort(function (x, y) { return age[x] - age[y]; });
+    return neufs.concat(vus);
+  }
+  NX.vusNoter = vusNoter;
+  NX.vusEffacer = function () { VUS_MEM = []; try { if (root.localStorage) root.localStorage.removeItem(VUS_CLE); } catch (e) {} };
+  NX.vus = function () { return vusLire(); };
+  /* Tire un mot du pool (ou de la liste donnée) en évitant les mots récemment vus, et le note comme vu. */
+  NX.tirerFrais = function (liste) {
+    var L = (liste && liste.length ? liste : POOL).map(norm), w = fraisDabord(L, function (x) { x = x.slice(); for (var i = x.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = x[i]; x[i] = x[j]; x[j] = t; } return x; })[0];
+    if (w) vusNoter([w]); return w;
   };
   var SECC = {}, RAW = {};
   function rawRow(k, st) { var id = k + "|" + st + "|" + VOCAB.length, r = RAW[id]; if (r) return r; r = new Float32Array(VOCAB.length).fill(-1); for (var i = 0; i < VOCAB.length; i += st) r[i] = scoreKeys(VOCAB[i], k); var ks = Object.keys(RAW); if (ks.length > 40) delete RAW[ks[0]]; return RAW[id] = r; }
@@ -242,7 +311,7 @@
       else pool = cands.filter(function (c) { return c.s >= 95; });
       if (!pool.length) pool = cands.slice().sort(function (a, b) { return b.s - a.s; }).slice(0, 8);
       if (SEMMODE) pool = pool.sort(function (a, b) { return b.s - a.s; }).slice(0, 14);
-      var UNIV = SEMMODE ? POOL : VOCAB, ST = SEMMODE ? Math.max(1, Math.floor(UNIV.length / 450)) : 1;
+      var UNIV = SEMMODE ? POOL : VOCAB, ST = SEMMODE ? Math.max(1, Math.floor(UNIV.length / 120)) : 1; // ~120 rivaux échantillonnés : coût stable même avec un grand pool (tablette lente)
       /* Indices « humains » : on évite les simples cousins de même catégorie (poire, banane pour pomme)
          et on préfère les mots d'association (pommier, compote, tarte). Un cousin ressemble aussi
          beaucoup aux autres voisins du mot secret ; une association, beaucoup moins. */
@@ -316,16 +385,44 @@
       var cats = (opts.cats || []).slice(0, names.length).map(function (c) { return c === "enfant" || c === "ado" ? c : "adulte"; }); while (cats.length < names.length) cats.push("adulte");
       var level = cats.indexOf("enfant") >= 0 || junior ? "enfant" : cats.indexOf("ado") >= 0 ? "ado" : "adulte"; S.level = level;
       var tm = level === "enfant" ? 2 : level === "ado" ? 1.5 : 1; S.timers = { hints: Math.round(S.timers.hints * tm), guess: Math.round(S.timers.guess * tm) };
+      // enfants / ados : temps allongé mais plafonné (5 min pour donner les indices, 10 min pour répondre) au lieu de doubler 15 min
+      if (tm > 1) S.timers = { hints: Math.min(S.timers.hints, 300), guess: Math.min(S.timers.guess, 600) };
+      // nombre de manches choisi (1 à 3, 3 par défaut côté moteur)
+      S.rounds = Math.max(1, Math.min(NX.ROUNDS, (opts.rounds | 0) || NX.ROUNDS));
       var DO = ["debutant", "intermediaire", "expert", "maitre"], cap = level === "enfant" ? 0 : level === "ado" ? 1 : 3; S.diffAsked = S.diff; if (DO.indexOf(S.diff) > cap) S.diff = DO[cap];
       names.forEach(function (n, i) { S.players.push({ id: i, cat: cats[i], name: n, human: true, score: 0, finds: 0, envelope: [], used: [], secret: null }); });
       var nAi = total - names.length; for (var ai = 0; ai < nAi; ai++) { var k = order[ai]; S.players.push({ id: names.length + ai, name: PROFILES[k].name, human: false, prof: k, score: 0, finds: 0, envelope: [], used: [], secret: null }); }
-      var jset = NX.JUNIOR.map(norm).filter(function (w) { return POOL.indexOf(w) >= 0; });
+      // équipes (mode Famille) : opts.teamNames = noms des équipes, opts.teams = index d'équipe de chaque humain ; les IA forment l'équipe « Les IA »
+      if (opts.teamNames && opts.teamNames.length >= 2 && opts.teams) {
+        S.teamNames = opts.teamNames.slice(0, 4).map(function (t, i) { return String(t || ("Équipe " + (i + 1))).slice(0, 20); });
+        S.players.forEach(function (p, i) { var t = p.human ? (opts.teams[i] | 0) : -1; if (p.human && (t < 0 || t >= S.teamNames.length)) t = 0; p.team = t; });
+        if (S.players.some(function (p) { return p.team === -1; })) { S.teamNames.push("Les IA"); var ti = S.teamNames.length - 1; S.players.forEach(function (p) { if (p.team === -1) p.team = ti; }); }
+      }
+      S.oral = !!opts.oral; // table « à voix haute » : les enquêteurs répondent à l'oral, le donneur indique qui a trouvé
+      var jset = NX.JUNIOR.concat(ENFANT).map(norm).filter(function (w, i, a) { return POOL.indexOf(w) >= 0 && a.indexOf(w) === i; });
       var pool = level === "enfant" ? jset : level === "ado" ? POOL.filter(function (w) { return w.length <= 8 || jset.indexOf(w) >= 0; }) : POOL.slice();
-      if (pool.length < S.players.length * 5 + 2) pool = POOL.slice();
+      var need = S.players.length * 5 + 2;
+      if (pool.length < need) pool = POOL.slice();
+      var pn = poolNiveau(level, S.diff, jset, need); if (pn) pool = pn;
       S.theme = opts.theme && opts.theme.length ? opts.theme.slice(0, 8) : null;
-      var tp = S.theme ? NX.themePool(S.theme) : null; if (tp && tp.length >= S.players.length * 5 + 12) pool = tp;
-      var deck = shuffle(pool); S.pool = pool;
+      if (S.theme && SEMMODE) { // thème : d'abord les mots secrets du pool proches du thème (adaptés au niveau), sinon l'ancien tirage dans tout le vocabulaire
+        var tpp = NX.themePool(S.theme, POOL, 140), tpl = tpp ? tpp.filter(function (w) { return pool.indexOf(w) >= 0; }) : null;
+        var tp = tpl && tpl.length >= need + 10 ? tpl : tpp && tpp.length >= need + 10 ? tpp : NX.themePool(S.theme);
+        if (tp && tp.length >= need + 10) pool = tp;
+      }
+      if (opts.themeKey && SEMMODE) { // thème choisi à la main (semdata) : ses mots d'abord (adaptés au niveau), complétés par leurs voisins de sens si le thème est petit
+        var cw = NX.curatedWords(opts.themeKey);
+        if (cw.length) {
+          S.themeKey = String(opts.themeKey).slice(0, 60); var cwl = cw.filter(function (w) { return pool.indexOf(w) >= 0; });
+          var cp = cwl.length >= need + 10 ? cwl : cw.slice();
+          if (cp.length < need + 10) { var nb = NX.themePool(cw.slice(0, 8), POOL, 160) || []; var pl = nb.filter(function (w) { return pool.indexOf(w) >= 0; }); (pl.length >= need + 10 - cp.length ? pl : nb).forEach(function (w) { if (cp.length < need + 40 && cp.indexOf(w) < 0) cp.push(w); }); }
+          if (cp.length >= need) pool = cp;
+        }
+      }
+      // mots jamais vus en premier ; une graine imposée (rejeu, tests) garde un tirage strictement reproductible
+      var deck = opts.seed != null ? shuffle(pool) : fraisDabord(pool, shuffle); S.pool = pool;
       S.players.forEach(function (p, i) { p.envelope = deck.slice(i * 5, i * 5 + 5); });
+      var donnes = []; S.players.forEach(function (p) { donnes = donnes.concat(p.envelope); }); vusNoter(donnes);
       S.players.forEach(function (p) { S.mem[p.id] = { wrong: [] }; });
       log("partie", { seed: seed, mode: S.mode, diff: S.diff, niveau: S.level, timing: S.timing, regles: RULES_VERSION, sem: SEM_VERSION, joueurs: S.players.map(function (p) { return p.name; }) });
     }
@@ -336,6 +433,15 @@
     function setDeadline(kind) { S.deadline = now() + S.timers[kind] * 1000; }
     function ranking() {
       var arr = S.players.map(function (p) { return { id: p.id, name: p.name, score: p.score, finds: p.finds, human: p.human }; });
+      arr.sort(function (a, b) { return b.score - a.score || b.finds - a.finds; });
+      var r = 0; arr.forEach(function (x, i) { if (i === 0 || x.score !== arr[i - 1].score || x.finds !== arr[i - 1].finds) r = i + 1; x.rank = r; });
+      return arr;
+    }
+    function nRounds() { return S.rounds || NX.ROUNDS; }
+    /* Classement par équipe : score partagé = somme des scores des membres. */
+    function teamRanking() {
+      if (!S.teamNames) return null;
+      var arr = S.teamNames.map(function (n, t) { var m = S.players.filter(function (p) { return p.team === t; }); return { team: t, name: n, score: m.reduce(function (s, p) { return s + p.score; }, 0), finds: m.reduce(function (s, p) { return s + p.finds; }, 0), members: m.map(function (p) { return p.name; }) }; }).filter(function (x) { return x.members.length; });
       arr.sort(function (a, b) { return b.score - a.score || b.finds - a.finds; });
       var r = 0; arr.forEach(function (x, i) { if (i === 0 || x.score !== arr[i - 1].score || x.finds !== arr[i - 1].finds) r = i + 1; x.rank = r; });
       return arr;
@@ -357,10 +463,10 @@
     G.view = function () {
       var g = S.players[S.order[S.turn]] || null;
       return {
-        mode: S.mode, diff: S.diff, level: S.level || "adulte", round: S.round, turn: S.turn, turns: S.order.length, state: S.state, phase: S.phase, maxPhases: S.phases, maxHints: S.maxHints,
+        mode: S.mode, diff: S.diff, level: S.level || "adulte", round: S.round, rounds: nRounds(), teams: teamRanking(), oral: !!S.oral, turn: S.turn, turns: S.order.length, state: S.state, phase: S.phase, maxPhases: S.phases, maxHints: S.maxHints,
         giverId: g ? g.id : null, hints: JSON.parse(JSON.stringify(S.hints)), hintCount: S.hintCount, deadline: S.deadline, now: now(),
         commit: S.commit, lastResult: S.lastResult, ranking: ranking(), threshold: NX.THRESHOLD,
-        players: S.players.map(function (p) { return { id: p.id, cat: p.cat || null, name: p.name, human: p.human, prof: p.prof || null, score: p.score, finds: p.finds, hasSecret: !!p.secret, locked: !!S.locked[p.id], joker: !!(S.joker && S.joker[p.id]) }; }),
+        players: S.players.map(function (p) { return { id: p.id, cat: p.cat || null, team: p.team != null ? p.team : null, name: p.name, human: p.human, prof: p.prof || null, score: p.score, finds: p.finds, hasSecret: !!p.secret, locked: !!S.locked[p.id], joker: !!(S.joker && S.joker[p.id]) }; }),
         order: S.order.slice(), results: JSON.parse(JSON.stringify(S.results))
       };
     };
@@ -373,8 +479,9 @@
       var p = playerById(pid); if (S.state !== "choose" || !p.human || p.secret) throw new Error("Impossible");
       if (p.rerolled === S.round) return { ok: false };
       var taken = {}; S.players.forEach(function (q) { q.envelope.concat(q.used).forEach(function (w) { taken[w] = 1; }); });
-      var free = shuffle((S.pool || POOL).filter(function (w) { return !taken[w]; })), n = 0;
-      p.envelope = p.envelope.map(function (w) { return p.used.indexOf(w) < 0 && free.length ? free.pop() : w; });
+      var free = fraisDabord((S.pool || POOL).filter(function (w) { return !taken[w]; }), shuffle), neufs = [];
+      p.envelope = p.envelope.map(function (w) { if (p.used.indexOf(w) < 0 && free.length) { w = free.shift(); neufs.push(w); } return w; });
+      vusNoter(neufs);
       p.rerolled = S.round; log("enveloppe_changee", { joueur: p.name }); return { ok: true };
     };
     G.warm = function () { if (SEMMODE && S.secret) rawRow(S.secret, 1); };
@@ -507,6 +614,15 @@
       S.guesses[pid] = r.key; S.locked[pid] = true; log("reponse_verrouillee", { joueur: p.name });
       return { ok: true, word: r.word };
     };
+    /* Table « à voix haute » : le donneur humain (qui connaît son mot) indique qui l'a trouvé à l'oral ou sur papier.
+       Les enquêteurs humains désignés reçoivent le mot secret comme réponse ; les autres, aucune réponse. */
+    G.oralMark = function (pid, foundIds) {
+      var g = giver(); if (S.state !== "guess" || !S.oral || pid !== g.id || !g.human) throw new Error("Action interdite");
+      var f = (foundIds || []).map(Number);
+      S.players.forEach(function (p) { if (p.id === g.id || !p.human || S.locked[p.id]) return; if (f.indexOf(p.id) >= 0) S.guesses[p.id] = S.secret; S.locked[p.id] = true; });
+      log("oral_designe", { donneur: g.name, trouve: f.filter(function (id) { return S.players[id] && S.players[id].human && id !== g.id; }).map(function (id) { return S.players[id].name; }) });
+      return { ok: true };
+    };
     G.canReveal = function () {
       if (S.state !== "guess") return false;
       var g = giver(); return S.players.every(function (p) { return p.id === g.id || S.locked[p.id]; }) || (S.deadline && now() >= S.deadline);
@@ -524,10 +640,13 @@
       winners.forEach(function (id) { gains[id] += 1 * mult; S.players[id].finds++; var c = S.players[id].cat; if (adultPresent && (c === "enfant" || c === "ado")) { gains[id] += 1; bonus[id] = 1; } });
       var found = winners.length > 0, giverGain = 0;
       if (!found) giverGain = S.phase * mult; // cumul 1 + 2 + 3 : paliers 1, 2, 3 par phase sans découverte
+      // équilibre du donneur (NEXUS) : +1 si son mot est trouvé dès la phase 1 par certains enquêteurs, mais pas par tous
+      var nInv = S.players.length - 1, giverBonus = found && S.phase === 1 && winners.length < nInv ? 1 : 0;
+      giverGain += giverBonus;
       gains[g.id] += giverGain;
       S.players.forEach(function (p) { p.score += gains[p.id]; });
-      var res = { round: S.round, turn: S.turn + 1, phase: S.phase, giverId: g.id, found: found, winners: winners, guesses: shown, gains: gains, bonus: bonus, mult: mult, secret: null, ended: false, hints: JSON.parse(JSON.stringify(S.hints)) };
-      log("revelation", { phase: S.phase, reponses: shown, gagnants: winners, gains: gains, bonus: bonus });
+      var res = { round: S.round, turn: S.turn + 1, phase: S.phase, giverId: g.id, found: found, winners: winners, guesses: shown, gains: gains, bonus: bonus, giverBonus: giverBonus, mult: mult, secret: null, ended: false, hints: JSON.parse(JSON.stringify(S.hints)) };
+      log("revelation", giverBonus ? { phase: S.phase, reponses: shown, gagnants: winners, gains: gains, bonus: bonus, bonus_donneur: giverBonus } : { phase: S.phase, reponses: shown, gagnants: winners, gains: gains, bonus: bonus });
       if (found || S.phase >= S.phases) {
         res.ended = true; res.secret = DISPLAY[S.secret]; res.nonce = S.nonce;
         res.commitOk = cyrb53(S.secret + ":" + S.nonce) === S.commit;
@@ -542,7 +661,7 @@
       if (S.state !== "turnEnd") throw new Error("Pas de fin de tour");
       S.turn++;
       if (S.turn >= S.order.length) {
-        if (S.round >= NX.ROUNDS) { S.state = "end"; log("fin_partie", { classement: ranking() }); return G.view(); }
+        if (S.round >= nRounds()) { S.state = "end"; log("fin_partie", { classement: ranking() }); return G.view(); }
         S.state = "roundEnd"; log("fin_manche", { manche: S.round, classement: ranking() }); return G.view();
       }
       return G.beginTurn();
