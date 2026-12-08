@@ -4694,6 +4694,7 @@
       '<p class="mut">Taille : environ <b>440 Mo</b> (voix 404 Mo, dictionnaire 25 Mo, vidéos 9 Mo). Préférez le Wi-Fi.' + (libre !== null ? ' Place disponible pour le jeu : environ ' + libre + ' Mo.' : '') + '</p>' +
       (fait ? '<p>✔ Déjà installé le ' + esc(new Date(+fait).toLocaleDateString("fr-FR")) + '. Vous pouvez relancer pour mettre à jour.</p>' : '') +
       (!ONLINE ? '<p>✔ Cette version tourne directement depuis cet ordinateur (mode local) : elle marche déjà sans internet, rien à télécharger.</p>' : sw ? '' : '<p>⚠ Rechargez d\'abord la page une fois (avec internet), puis revenez ici.</p>') +
+      (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && "ontouchend" in document ? '<p>📱 <b>Sur iPhone / iPad :</b> ouvrez d\'abord le jeu dans Safari, touchez <b>Partager → Sur l\'écran d\'accueil</b>, puis lancez NEXUS depuis cette icône avant de télécharger. Sinon, iOS peut effacer les fichiers si le jeu n\'est pas ouvert pendant quelques jours.</p>' : '') +
       '<p class="mut">Sans internet, tout marche : partie seule, en famille sur le même appareil, quiz, entraînement, Apprendre. Le jeu en réseau (chacun son téléphone) a besoin d\'internet pour que les appareils se trouvent.</p>' +
       '<div id="offP" class="xp" style="max-width:320px;margin:10px auto;display:none"><i style="width:0%"></i></div><p id="offT" class="mut"></p>' +
       '<p><button id="offGo"' + (sw ? '' : ' disabled') + '>Télécharger</button> <button class="ghost" id="offBack">Retour</button></p></div>');
