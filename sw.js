@@ -1,6 +1,6 @@
 /* NEXUS — mémoire de la tablette (service worker). Les voix, images et le dictionnaire restent en mémoire :
    le jeu démarre vite et la voix de Denise est instantanée, même avec un Wi-Fi faible. Version injectée par publier.ps1. */
-var V = "202612081322", CORE = "core-" + V, VOIX = "voix-2A0D98DB", LM = "lm-2271478C";
+var V = "202612081328", CORE = "core-" + V, VOIX = "voix-2A0D98DB", LM = "lm-2271478C";
 self.addEventListener("install", function (e) { self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== CORE && k !== VOIX && k !== LM; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
@@ -27,7 +27,7 @@ self.addEventListener("fetch", function (e) {
   var name = /^voix\/\d+\.mp3$/.test(p) ? VOIX : /^(motvec\.bin|motlist\.txt)$/.test(p) ? LM : CORE;
   e.respondWith(caches.open(name).then(function (c) {
     return c.match(r).then(function (hit) {
-      return hit || fetch(r).then(function (res) { if (res.status === 200) c.put(r, res.clone()); return res; });
+      return hit || fetch(r.mode === "navigate" ? r : new Request(r, { cache: "no-cache" })).then(function (res) { if (res.status === 200) c.put(r, res.clone()); return res; }); // no-cache : jamais une vieille copie du navigateur
     });
   }));
 });

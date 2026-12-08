@@ -28,7 +28,7 @@
 
   /* ================= SERVEUR LOCAL (voix neuronale, dictée, dictionnaire, sémantique) ================= */
   var srv = { tts: false, stt: false, sem: false, mot: false, ready: false };
-  function getJSON(u) { return fetch(u).then(function (r) { return r.json(); }); }
+  function getJSON(u) { return fetch(u, { cache: "no-cache" }).then(function (r) { return r.json(); }); }
   function reprobe() { if (srv.solo || (srv.tts && srv.sem)) return; getJSON("/health").then(function (h) { var was = srv.tts; srv.tts = !!h.tts; srv.stt = !!h.stt; srv.mot = !!h.sem; if (h.sem && !NX.semMode()) return getJSON("/semdata").then(function (d) { if (d && d.words) { NX.enableSem(d); srv.sem = true; } }); if (!was && srv.tts) toast("Voix du maître du jeu connectée"); }).catch(function () {}); }
   var reprobeT = setInterval(function () { if (srv.solo) return clearInterval(reprobeT); reprobe(); }, 4000);
   var ONLINE = /github\.io$/.test(location.hostname);
