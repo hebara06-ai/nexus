@@ -4075,6 +4075,14 @@
     { q: "Quel instrument sert à observer les astres lointains ?", o: ["Le télescope", "Le microscope", "Le stéthoscope"], x: "Le télescope rassemble la lumière des astres lointains. Le microscope sert à voir les choses minuscules, et le stéthoscope à écouter le cœur.", k: 1, n: 1 },
     { q: "Pourquoi ne faut-il pas boire l'eau de mer ?", o: ["Elle est trop salée et donne encore plus soif", "Elle est trop froide", "Elle est sucrée"], x: "Pour éliminer tout ce sel, les reins utiliseraient plus d'eau que celle qu'on a bue. Boire de l'eau de mer donne donc encore plus soif.", k: 1, n: 1 }
   ];
+  /* Vagues de l'encyclopédie (contenu/vagueN.js, chargés avant app.js) : ajout seulement, jamais de remplacement. */
+  (window.NX_VAGUES || []).forEach(function (v) {
+    if (v && v.quiz) Array.prototype.push.apply(QUIZ, v.quiz);
+    if (v && v.savoir) Object.keys(v.savoir).forEach(function (c) {
+      var t = v.savoir[c]; if (!SAVOIR[c]) SAVOIR[c] = { e: [], a: [] };
+      Array.prototype.push.apply(SAVOIR[c].e, t.e || []); Array.prototype.push.apply(SAVOIR[c].a, t.a || []);
+    });
+  });
   var FUN = {
     blagues: [
       "Quel est le comble pour un électricien ? Ne pas être au courant.",
@@ -4686,7 +4694,7 @@
   /* Jouer hors ligne : télécharge une fois tout le jeu (page, scripts, dictionnaire, images, vidéos, voix de Denise).
      Chaque fichier passe par le service worker (sw.js), qui le garde en mémoire sur l'appareil. */
   async function offList(full) {
-    var L = ["./", "index.html", "lexicon.js", "engine.js", "reseau.js", "app.js", "peerjs.min.js", "semdata.json", "apprendre.html", "manifest.json", "icon-192.png", "icon-512.png", "fonts/Cinzel.woff2", "fonts/Cormorant.woff2", "fonts/CormorantItalic.woff2", "voix/index.json"];
+    var L = ["./", "index.html", "lexicon.js", "engine.js", "reseau.js", "app.js", "contenu/vague1.js", "contenu/vague2.js", "peerjs.min.js", "semdata.json", "apprendre.html", "manifest.json", "icon-192.png", "icon-512.png", "fonts/Cinzel.woff2", "fonts/Cormorant.woff2", "fonts/CormorantItalic.woff2", "voix/index.json"];
     Array.prototype.forEach.call(document.scripts, function (s) { if (s.src && s.src.indexOf(location.origin) === 0) L.push(s.src); });
     try { var src = (await (await fetch(document.querySelector('script[src*="app.js"]').src)).text()) + document.documentElement.innerHTML, m, re = /img\/[\w-]+\.(?:webp|png|jpg|mp4)(?:\?q=\d+)?/g; while ((m = re.exec(src))) L.push(m[0]); } catch (e) {}
     if (full) {
