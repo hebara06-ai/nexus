@@ -137,6 +137,8 @@
     text = String(text || "").trim();
     if (!text) return { ok: false, msg: "" };
     if (motGrossier(text)) return refusPoli(); /* avant toute recherche, avec ou sans le PC */
+    /* Mot déjà connu du jeu (mots secrets de l'encyclopédie : narval, kitsune…) : accepté directement. */
+    try { if (NX.semMode() && NX.hasVec(text)) { var rk = NX.resolve(text); if (rk && rk.ok) return { ok: true, key: rk.key, word: rk.word, auto: false, from: text }; } } catch (e) {}
     if (srv.sem && srv.mot) {
       try {
         var r = await getJSON("/mot?w=" + encodeURIComponent(text));

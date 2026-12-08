@@ -24,7 +24,7 @@
   function propreCode(c) { return String(c || "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4); }
   function propreNom(n) { return String(n || "").replace(/[<>"&]/g, "").replace(/\s+/g, " ").trim().slice(0, 16); }
   function cleNom(n) { return String(n || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim(); }
-  function lien(code) { return location.origin + location.pathname + "?rejoindre=" + code; }
+  function lien(code) { var o = RELAIS_INFO && RELAIS_INFO.ip && /^(127\.|localhost$|\[?::1)/.test(location.hostname) ? "http://" + RELAIS_INFO.ip + ":" + RELAIS_INFO.port : location.origin; return o + location.pathname + "?rejoindre=" + code; }
   function setUrl(q) { try { history.replaceState(null, "", location.pathname + (q ? "?" + q : "")); } catch (e) {} }
   function pct(x) { return (Math.round(x * 10) / 10).toFixed(1).replace(".", ",") + " %"; }
   function pctDit(x) { var t = Math.round(x * 10) / 10, e = Math.floor(t), d = Math.round((t - e) * 10); return d ? e + " virgule " + d + " pour cent" : e + " pour cent"; }
@@ -41,7 +41,134 @@
 
   /* ---------- PeerJS (chargé à la demande) ---------- */
   var peerCharge = null;
+  /* ---------- Relais local : le jeu est servi par le PC (serveur.py), sans internet ----------
+     Même interface que PeerJS (Peer, connect, on("open"/"connection"/"data"/"close"/"error"…)), mais chaque message
+     passe par le PC sur le Wi-Fi de la maison. Ainsi aucune connexion directe entre appareils n'est nécessaire. */
+  var RELAIS_INFO = null;
+  function rpPost(m) { return fetch("/relais", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(m), cache: "no-store" }).then(function (r) { return r.json(); }); }
+  function rpEmit(o, k, a) { (o._ev[k] || []).slice().forEach(function (f) { try { f(a); } catch (e) { setTimeout(function () { throw e; }); } }); }
+  function rpOn(k, f) { (this._ev[k] = this._ev[k] || []).push(f); return this; }
+  function rpOnce(k, f) { var o = this; function g(a) { o._ev[k] = (o._ev[k] || []).filter(function (x) { return x !== g; }); f(a); } return o.on(k, g); }
+  function RelaisConn(p, cid, autre) { this._ev = {}; this._p = p; this.cid = cid; this.peer = autre; this.open = false; this._q = Promise.resolve(); }
+  RelaisConn.prototype.on = rpOn; RelaisConn.prototype.once = rpOnce;
+  RelaisConn.prototype.send = function (d) {
+    var c = this, p = c._p; if (!c.open) return;
+    c._q = c._q.then(function () { return rpPost({ op: "send", from: p.id, jeton: p.jeton, cid: c.cid, d: d }); }).catch(function () {}); // un à la fois : l'ordre est gardé
+  };
+  RelaisConn.prototype.close = function () { var c = this, p = c._p; if (c._fini) return; c._fini = true; c.open = false; delete p._conns[c.cid]; rpPost({ op: "close", from: p.id, jeton: p.jeton, cid: c.cid }).catch(function () {}); rpEmit(c, "close"); };
+  function RelaisPeer(id) {
+    this._ev = {}; this._conns = {}; this.destroyed = false; this.disconnected = true; this.s = -1; this.id = null; this.jeton = null;
+    this._veut = typeof id === "string" ? id : null; var p = this; setTimeout(function () { p._ouvrir(); });
+  }
+  RelaisPeer.prototype.on = rpOn; RelaisPeer.prototype.once = rpOnce;
+  RelaisPeer.prototype._ouvrir = function () {
+    var p = this; if (p.destroyed) return;
+    rpPost({ op: "open", id: p.id || p._veut, jeton: p.jeton }).then(function (r) {
+      if (p.destroyed) return; if (r.error) return rpEmit(p, "error", { type: r.error });
+      p.id = r.id; p.jeton = r.jeton; if (p.s < 0) p.s = r.s; p.disconnected = false; rpEmit(p, "open", r.id); p._poll();
+    }).catch(function () { rpEmit(p, "error", { type: "network" }); });
+  };
+  RelaisPeer.prototype._perdu = function () { var p = this; if (p.disconnected || p.destroyed) return; p.disconnected = true; rpEmit(p, "disconnected"); };
+  RelaisPeer.prototype._poll = function () {
+    var p = this; if (p.destroyed || p.disconnected) return;
+    fetch("/relais?id=" + encodeURIComponent(p.id) + "&j=" + p.jeton + "&s=" + p.s, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (r) {
+      if (p.destroyed) return; if (r.error) return p._perdu();
+      (r.ev || []).forEach(function (e) {
+        if (e.s <= p.s) return; p.s = e.s; var c = p._conns[e.cid];
+        if (e.k === "conn") { c = p._conns[e.cid] = new RelaisConn(p, e.cid, e.from); rpEmit(p, "connection", c); setTimeout(function () { if (!c._fini) { c.open = true; rpEmit(c, "open"); } }); }
+        else if (e.k === "open" && c) { c.open = true; rpEmit(c, "open"); }
+        else if (e.k === "data" && c) rpEmit(c, "data", e.d);
+        else if (e.k === "close" && c && !c._fini) { c._fini = true; c.open = false; delete p._conns[e.cid]; rpEmit(c, "close"); }
+      });
+      p._poll();
+    }).catch(function () { p._perdu(); });
+  };
+  RelaisPeer.prototype.reconnect = function () { var p = this; if (p.destroyed) return; p.disconnected = true; p._ouvrir(); };
+  RelaisPeer.prototype.connect = function (vers) {
+    var p = this, cid = "c" + Math.random().toString(36).slice(2, 10), c = p._conns[cid] = new RelaisConn(p, cid, vers);
+    rpPost({ op: "connect", from: p.id, jeton: p.jeton, to: vers, cid: cid }).then(function (r) { if (r.error) { delete p._conns[cid]; c._fini = true; rpEmit(p, "error", { type: r.error }); rpEmit(c, "error", { type: r.error }); } }).catch(function () { rpEmit(p, "error", { type: "network" }); });
+    return c;
+  };
+  RelaisPeer.prototype.destroy = function () { var p = this; if (p.destroyed) return; p.destroyed = true; p.disconnected = true; if (p.id) rpPost({ op: "destroy", from: p.id, jeton: p.jeton }).catch(function () {}); };
+  /* ---------- Relais internet ouvert (sans compte) : quand la connexion directe entre appareils est bloquée ----------
+     Les messages passent par un serveur public MQTT (EMQX, HiveMQ ou Mosquitto, en secours l'un de l'autre), chiffrés
+     de bout en bout (AES-GCM, clé tirée du code de la partie). Ni le PC ni un compte ne sont nécessaires : Marseille ↔ Montpellier. */
+  var MQ_BROKERS = ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt", "wss://test.mosquitto.org:8081/mqtt"], MQ_TOPIC = "nexus-mot-cache/v1/";
+  var TE = window.TextEncoder ? new TextEncoder() : null, TD = window.TextDecoder ? new TextDecoder() : null;
+  function mqLen(n) { var o = []; do { var b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; o.push(b); } while (n); return o; }
+  function mqStr(s) { var b = TE.encode(s); return [b.length >> 8, b.length & 255].concat(Array.prototype.slice.call(b)); }
+  function mqPaquet(t, corps) { var a = new Uint8Array(1 + mqLen(corps.length).length + corps.length), l = mqLen(corps.length); a[0] = t; a.set(l, 1); a.set(corps, 1 + l.length); return a; }
+  function mqCle(code) {
+    return crypto.subtle.importKey("raw", TE.encode("NEXUS-" + code), "PBKDF2", false, ["deriveKey"]).then(function (k) {
+      return crypto.subtle.deriveKey({ name: "PBKDF2", salt: TE.encode("nexus-mot-cache-relais"), iterations: 20000, hash: "SHA-256" }, k, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    });
+  }
+  function MqttPeer(id, code) {
+    this._ev = {}; this._conns = {}; this.destroyed = false; this.disconnected = true; this._code = code; this._b = 0; this._file = Promise.resolve();
+    this.id = id || "nx-" + Math.random().toString(36).slice(2, 12); var p = this;
+    if (!TE || !window.crypto || !crypto.subtle || !window.WebSocket) { setTimeout(function () { rpEmit(p, "error", { type: "browser-incompatible" }); }); return; }
+    mqCle(code).then(function (k) { p._cle = k; p._ouvrir(); }).catch(function () { rpEmit(p, "error", { type: "browser-incompatible" }); });
+  }
+  MqttPeer.prototype.on = rpOn; MqttPeer.prototype.once = rpOnce;
+  MqttPeer.prototype._ouvrir = function () {
+    var p = this; if (p.destroyed) return;
+    var w; try { w = p._ws = new WebSocket(MQ_BROKERS[p._b % MQ_BROKERS.length], "mqtt"); } catch (e) { return p._perdu(); }
+    w.binaryType = "arraybuffer"; var tampon = new Uint8Array(0), ok = false;
+    var garde = setTimeout(function () { if (!ok) { try { w.close(); } catch (e) {} } }, 8000);
+    w.onopen = function () { var cid = "nx" + Math.random().toString(36).slice(2, 14); w.send(mqPaquet(16, [0, 4, 77, 81, 84, 84, 4, 2, 0, 30].concat(mqStr(cid)))); };
+    w.onmessage = function (e) {
+      var n = new Uint8Array(e.data), t = new Uint8Array(tampon.length + n.length); t.set(tampon); t.set(n, tampon.length); tampon = t;
+      while (tampon.length >= 2) {
+        var mult = 1, len = 0, i = 1, b; do { if (i >= tampon.length) return; b = tampon[i++]; len += (b & 127) * mult; mult *= 128; } while (b & 128);
+        if (tampon.length < i + len) return; var type = tampon[0] >> 4, corps = tampon.slice(i, i + len); tampon = tampon.slice(i + len);
+        if (type === 2) { if (corps[1] !== 0) { try { w.close(); } catch (x) {} return; } ok = true; clearTimeout(garde); w.send(mqPaquet(130, [0, 1].concat(mqStr(MQ_TOPIC + p.id), [0]))); }
+        else if (type === 9) { p.disconnected = false; rpEmit(p, "open", p.id); p._ping = setInterval(function () { try { w.send(new Uint8Array([192, 0])); } catch (x) {} }, 20000); }
+        else if (type === 3) { var tl = (corps[0] << 8) | corps[1]; p._recu(corps.slice(2 + tl)); }
+      }
+    };
+    w.onclose = w.onerror = function () { clearTimeout(garde); clearInterval(p._ping); if (p._ws !== w) return; p._ws = null; if (!ok) p._b++; p._perdu(); };
+  };
+  MqttPeer.prototype._perdu = function () { var p = this; if (p.destroyed) return; var etait = !p.disconnected; p.disconnected = true; if (etait) rpEmit(p, "disconnected"); setTimeout(function () { if (!p.destroyed && !p._ws) p._ouvrir(); }, 2500); };
+  MqttPeer.prototype.reconnect = function () { if (!this._ws && !this.destroyed) this._ouvrir(); };
+  MqttPeer.prototype._pub = function (vers, m) {
+    var p = this;
+    p._file = p._file.then(function () {
+      var iv = crypto.getRandomValues(new Uint8Array(12));
+      return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv }, p._cle, TE.encode(JSON.stringify(m))).then(function (c) {
+        var ch = new Uint8Array(12 + c.byteLength); ch.set(iv); ch.set(new Uint8Array(c), 12);
+        if (p._ws && p._ws.readyState === 1) p._ws.send(mqPaquet(48, mqStr(MQ_TOPIC + vers).concat(Array.prototype.slice.call(ch))));
+      });
+    }).catch(function () {}); // un à la fois : l'ordre des messages est gardé
+  };
+  MqttPeer.prototype._recu = function (ch) {
+    var p = this; if (ch.length < 13) return;
+    crypto.subtle.decrypt({ name: "AES-GCM", iv: ch.slice(0, 12) }, p._cle, ch.slice(12)).then(function (b) {
+      var m = JSON.parse(TD.decode(b)), c = p._conns[m.cid];
+      if (m.k === "conn") { if (c) return p._pub(m.from, { k: "open", cid: m.cid, from: p.id }); c = p._conns[m.cid] = new MqttConn(p, m.cid, m.from); p._pub(m.from, { k: "open", cid: m.cid, from: p.id }); rpEmit(p, "connection", c); setTimeout(function () { if (!c._fini) { c.open = true; rpEmit(c, "open"); } }); }
+      else if (m.k === "open" && c && !c.open) { clearTimeout(c._garde); c.open = true; rpEmit(c, "open"); }
+      else if (m.k === "data" && c) rpEmit(c, "data", m.d);
+      else if (m.k === "close" && c && !c._fini) { c._fini = true; c.open = false; delete p._conns[m.cid]; rpEmit(c, "close"); }
+    }).catch(function () {}); // message d'une autre partie ou abîmé : ignoré
+  };
+  MqttPeer.prototype.connect = function (vers) {
+    var p = this, cid = "c" + Math.random().toString(36).slice(2, 10), c = p._conns[cid] = new MqttConn(p, cid, vers);
+    p._pub(vers, { k: "conn", cid: cid, from: p.id });
+    c._garde = setTimeout(function () { if (c.open || c._fini) return; c._fini = true; delete p._conns[cid]; rpEmit(p, "error", { type: "peer-unavailable" }); }, 9000);
+    return c;
+  };
+  MqttPeer.prototype.destroy = function () { var p = this; if (p.destroyed) return; p.destroyed = true; p.disconnected = true; clearInterval(p._ping); Object.keys(p._conns).forEach(function (k) { try { p._conns[k].close(); } catch (e) {} }); var w = p._ws; p._ws = null; setTimeout(function () { try { w && w.close(); } catch (e) {} }, 300); };
+  function MqttConn(p, cid, autre) { this._ev = {}; this._p = p; this.cid = cid; this.peer = autre; this.open = false; }
+  MqttConn.prototype.on = rpOn; MqttConn.prototype.once = rpOnce;
+  MqttConn.prototype.send = function (d) { if (this.open) this._p._pub(this.peer, { k: "data", cid: this.cid, d: d }); };
+  MqttConn.prototype.close = function () { var c = this; if (c._fini) return; c._fini = true; c.open = false; delete c._p._conns[c.cid]; c._p._pub(c.peer, { k: "close", cid: c.cid }); rpEmit(c, "close"); };
   function chargerPeer() {
+    if (window.Peer) return Promise.resolve();
+    if (!/github\.io$/.test(location.hostname) && RELAIS_INFO === null) // servi par le PC ? alors relais local (marche sans internet)
+      return fetch("/health", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (h) { RELAIS_INFO = h && h.relais ? h : false; }).catch(function () { RELAIS_INFO = false; })
+        .then(function () { if (RELAIS_INFO) { window.Peer = RelaisPeer; return; } return chargerPeerJs(); });
+    return chargerPeerJs();
+  }
+  function chargerPeerJs() {
     if (window.Peer) return Promise.resolve();
     if (peerCharge) return peerCharge;
     peerCharge = new Promise(function (ok, ko) {
@@ -99,6 +226,7 @@
     return { v: 1, code: code, stage: "lobby", seq: 0, seats: [], snap: null, perso: {}, pause: 0, reveal: null, quiz: null, quizDone: {}, guesses: {}, chosen: {}, rer: {},
       opts: { diff: "intermediaire", rounds: 2, theme: 0, ctheme: "", timing: "rapide", ai: 0, quiz: true, auto: false } };
   }
+  var mqPeer = null;
   function hoteCreer() { hoteStop(); H = hoteNeuf(nouveauCode()); G = null; hoteDemarrer(false); }
   function hoteReprendre(h) {
     hoteStop(); H = h; H.opts = H.opts || hoteNeuf("").opts; G = null; ecran('<div id="nxScr" class="center"><h2>Reprise de la partie ' + esc(H.code) + '…</h2><p class="mut">Chargement du moteur de mots…</p></div>');
@@ -111,7 +239,7 @@
   }
   function hoteStop() {
     [tickT, pingT, chronoT].forEach(function (t) { if (t) clearInterval(t); }); tickT = pingT = chronoT = null;
-    if (peer) { try { peer.destroy(); } catch (e) {} } peer = null; conns = {}; vu = {}; parti = {}; occupe = {}; hoteFin = false;
+    if (peer) { try { peer.destroy(); } catch (e) {} } peer = null; if (mqPeer) { try { mqPeer.destroy(); } catch (e) {} } mqPeer = null; conns = {}; vu = {}; parti = {}; occupe = {}; hoteFin = false;
   }
   function hoteDemarrer(reprise) {
     T0 = Date.now(); setUrl("hote=" + H.code); sauver();
@@ -126,6 +254,8 @@
     chargerPeer().then(function () {
       if (hoteFin) return;
       var p = peer = new window.Peer(idPair(H.code), optsPeer());
+      if (mqPeer) { try { mqPeer.destroy(); } catch (e) {} mqPeer = null; }
+      if (!RELAIS_INFO) { mqPeer = new MqttPeer(idPair(H.code), H.code); mqPeer.on("connection", hoteNouvelleConnexion); mqPeer.on("error", function () {}); } // relais internet en plus
       p.on("open", function () { essaisId = 0; etatReseau("En ligne ✔ — les joueurs peuvent rejoindre avec le code " + H.code); });
       p.on("connection", hoteNouvelleConnexion);
       p.on("disconnected", function () { if (hoteFin || p !== peer || p.destroyed) return; etatReseau("Service de mise en relation perdu : reconnexion…", true); setTimeout(function () { if (p === peer && !p.destroyed && p.disconnected) try { p.reconnect(); } catch (e) {} }, 2500); });
@@ -586,14 +716,15 @@
         if (C !== me || me.fin) return;
         var c = me.conn = me.peer.connect(idPair(me.id.code), { reliable: true, serialization: "json" }), ouvert = false;
         if (me.wdT) clearTimeout(me.wdT);
-        me.wdT = setTimeout(function () { if (ouvert || C !== me || me.conn !== c) return; try { c.close(); } catch (e) {} me.conn = null; cliEchec({ type: "webrtc" }); }, 20000);
+        me.wdT = setTimeout(function () { if (ouvert || C !== me || me.conn !== c) return; try { c.close(); } catch (e) {} me.conn = null; cliEchec({ type: "webrtc" }); }, me.mq ? 20000 : 10000);
         c.on("open", function () { ouvert = true; clearTimeout(me.wdT); me.vu = Date.now(); c.send({ t: "hello", name: me.id.name, pin: me.id.pin, v: 1 }); });
         c.on("data", function (m) { if (C !== me || me.conn !== c) return; me.vu = Date.now(); cliRecoit(m); });
         c.on("close", function () { if (C !== me || me.conn !== c) return; me.conn = null; if (!me.fin) cliPerdu(); });
         c.on("error", function () {});
       }
       if (me.peer && !me.peer.destroyed) { if (me.peer.disconnected) { try { me.peer.reconnect(); } catch (e) {} me.peer.once ? me.peer.once("open", ouvrir) : setTimeout(ouvrir, 1500); } else ouvrir(); return; }
-      var p = me.peer = new window.Peer(optsPeer());
+      var p = me.peer = me.mq ? new MqttPeer(null, me.id.code) : new window.Peer(optsPeer());
+      if (me.mq) cliEtat("Connexion par le relais internet…");
       p.on("open", ouvrir);
       p.on("disconnected", function () { if (C === me && !me.fin && !p.destroyed) setTimeout(function () { if (C === me && p.disconnected && !p.destroyed) try { p.reconnect(); } catch (e) {} }, 2000); });
       p.on("error", function (e) { if (C !== me || me.peer !== p) return; if (e.type === "peer-unavailable" || e.type === "webrtc" || e.type === "negotiation-failed") { me.conn = null; cliEchec(e); } else if (e.type === "network" || e.type === "server-error" || e.type === "socket-error" || e.type === "socket-closed" || e.type === "unavailable-id") { try { p.destroy(); } catch (x) {} me.peer = null; cliEchec(e); } else cliEchec(e); });
@@ -603,6 +734,7 @@
   function cliEchec(e) {
     var me = C; if (!me || me.fin) return; if (me.wdT) clearTimeout(me.wdT);
     var t = texteErreur(e);
+    if (!me.mq && !RELAIS_INFO && (e.type !== "peer-unavailable" || me.essais >= 2)) { me.mq = true; me.essais = 0; try { me.peer && me.peer.destroy(); } catch (x) {} me.peer = null; me.conn = null; cliEtat("Connexion directe bloquée : passage par le relais internet…", true); clearTimeout(me.retryT); me.retryT = setTimeout(function () { me.retryT = null; cliConnecter(); }, 300); return; }
     if (me.accueilli) { cliEtat(t + " Nouvel essai dans quelques secondes…", true); cliPerdu(); return; }
     if (me.essais < 3 && e.type === "peer-unavailable") { cliEtat("Partie pas encore trouvée, nouvel essai…", true); clearTimeout(me.retryT); me.retryT = setTimeout(cliConnecter, 3000); return; }
     zone("cAct", '<div class="panel center"><p class="msg err">' + esc(t) + '</p><button id="cRe" class="big" style="padding:9px 26px">Réessayer</button> <button class="ghost" id="cMod">Modifier</button></div>'); C.cle = "";
