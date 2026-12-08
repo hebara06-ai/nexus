@@ -15,8 +15,13 @@
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16);
   }
+  /* Mémoïsée : normalize("NFD") coûte ~50 µs par mot sur tablette lente (Chrome 95). */
+  var NORMC = Object.create(null), NORMN = 0;
   function norm(s) {
-    return String(s || "").toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z]/g, "");
+    s = String(s || ""); var r = NORMC[s]; if (r !== undefined) return r;
+    r = /^[a-z]*$/.test(s) ? s : s.toLowerCase().replace(/œ/g, "oe").replace(/æ/g, "ae").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z]/g, "");
+    if (++NORMN > 40000) { NORMC = Object.create(null); NORMN = 0; }
+    return (NORMC[s] = r);
   }
   NX.norm = norm;
 
@@ -58,7 +63,8 @@
   }
   function semScore(a, b) {
     var x = VEC[a], y = VEC[b]; if (!x || !y) return 0;
-    var d = 0; for (var i = 0; i < x.length; i++) d += x[i] * y[i];
+    /* longueur lue une fois : « x.length » d'un subarray dans la boucle rend le calcul 8× plus lent sur Chrome 95 (tablette) */
+    var d = 0, n = x.length < y.length ? x.length : y.length; for (var i = 0; i < n; i++) d += x[i] * y[i];
     return mapCos(d);
   }
   function decodeVec(b64, dim) {
@@ -70,13 +76,45 @@
   function sameStem(a, b) { var x = stem(a), y = stem(b); return x === y || (x.length >= 4 && y.length >= 4 && (x.indexOf(y) === 0 || y.indexOf(x) === 0) && Math.abs(x.length - y.length) <= 1); }
   NX.sameStem = sameStem;
   /* Active le moteur sémantique 2 (vecteurs de mots du serveur local). */
-  NX.enableSem = function (data) {
-    var all = decodeVec(data.vec), dim = data.dim; VEC = {}; DISPLAY = {};
-    data.words.forEach(function (w, i) { var k = norm(w); if (!VEC[k]) { VEC[k] = all.subarray(i * dim, (i + 1) * dim); DISPLAY[k] = w; } });
-    VOCAB = Object.keys(VEC).sort(); POOL = data.pool.map(norm).filter(function (k) { return !!VEC[k]; });
-    NIV = {}; if (data.niv && data.niv.length === data.pool.length) data.pool.forEach(function (w, i) { NIV[norm(w)] = data.niv[i]; }); // 1 facile, 2 moyen, 3 difficile
-    THEMES_POOL = {}; if (data.th && data.themes && data.th.length === data.pool.length) data.pool.forEach(function (w, i) { var t = data.themes[data.th[i]], k = norm(w); if (t && data.th[i] && VEC[k]) (THEMES_POOL[t] = THEMES_POOL[t] || []).push(k); });
-    NX.poolSize = POOL.length; SEMMODE = true; SEM_VERSION = "sem-2.0"; NX.SEM_VERSION = SEM_VERSION; return VOCAB.length;
+  /* Travail découpé en tranches (job(budget ms) → true quand fini) : sur tablette lente, tout d'un bloc gelait l'écran ~2,4 s.
+     Les tables globales ne sont remplacées qu'à la fin, d'un seul coup : le jeu reste cohérent pendant le chargement. */
+  /* petite fonction à part : optimisée par le JIT dès les premiers appels (dans la fermeture, la boucle restait 3× plus lente) */
+  function decodeInto(bin, out, off) {
+    var m = bin.length >> 1, lim = out.length; if (m > lim - off) m = lim - off;
+    for (var j = 0; j < m; j++) { var v = bin.charCodeAt(2 * j) | (bin.charCodeAt(2 * j + 1) << 8); out[off + j] = (v > 32767 ? v - 65536 : v) / 16000; }
+    return off + (m > 0 ? m : 0);
+  }
+  function semJob(data) {
+    var dim = data.dim, W = data.words, b64 = data.vec, all = new Float32Array((Math.floor((b64.length - (b64.slice(-2) === "==" ? 2 : b64.slice(-1) === "=" ? 1 : 0)) * 3 / 4)) >> 1), V = {}, D = {}, voc = null, rude = {}, st = 0, i = 0, pos = 0, CH = 8 * 15000;
+    return function (budget) {
+      var t0 = Date.now();
+      for (;;) {
+        if (st === 0) { /* base64 → Float32Array par morceaux de 120 000 caractères (multiple de 8 : 6 octets = 3 valeurs entières) */
+          i = decodeInto(atob(b64.slice(pos, pos + CH)), all, i);
+          pos += CH; if (pos >= b64.length) { st = 1; i = 0; }
+        } else if (st === 1) {
+          for (var e1 = Math.min(W.length, i + 600); i < e1; i++) { var k = norm(W[i]); if (!V[k]) { V[k] = all.subarray(i * dim, (i + 1) * dim); D[k] = W[i]; } }
+          if (i >= W.length) { voc = Object.keys(V).sort(); st = 2; i = 0; }
+        } else if (st === 2) { /* Politesse : les adversaires ordinateurs ne proposent jamais un mot grossier (filtre fourni par app.js). */
+          if (!NX.rude) { st = 3; continue; }
+          for (var e2 = Math.min(voc.length, i + 300); i < e2; i++) if (NX.rude(D[voc[i]] || voc[i])) rude[voc[i]] = 1;
+          if (i >= voc.length) st = 3;
+        } else {
+          VEC = V; DISPLAY = D; PHON = null;
+          VOCAB = voc.filter(function (k) { return !rude[k]; }); POOL = data.pool.map(norm).filter(function (k) { return !!V[k] && !rude[k]; });
+          NIV = {}; if (data.niv && data.niv.length === data.pool.length) data.pool.forEach(function (w, i) { NIV[norm(w)] = data.niv[i]; }); // 1 facile, 2 moyen, 3 difficile
+          THEMES_POOL = {}; if (data.th && data.themes && data.th.length === data.pool.length) data.pool.forEach(function (w, i) { var t = data.themes[data.th[i]], k = norm(w); if (t && data.th[i] && V[k]) (THEMES_POOL[t] = THEMES_POOL[t] || []).push(k); });
+          NX.poolSize = POOL.length; SEMMODE = true; SEM_VERSION = "sem-2.0"; NX.SEM_VERSION = SEM_VERSION; return true;
+        }
+        if (Date.now() - t0 >= budget) return false;
+      }
+    };
+  }
+  NX.enableSem = function (data) { semJob(data)(Infinity); return VOCAB.length; };
+  /* Même chose sans geler l'interface : tranches de ~40 ms, rend la main entre elles. Promesse → taille du vocabulaire. */
+  NX.enableSemAsync = function (data, budget) {
+    var job = semJob(data);
+    return new Promise(function (res, rej) { (function go() { try { if (job(budget || 40)) res(VOCAB.length); else setTimeout(go, 0); } catch (e) { rej(e); } })(); });
   };
   NX.addVec = function (display, b64) { var k = norm(display); VEC[k] = decodeVec(b64); DISPLAY[k] = display; return k; };
   NX.hasVec = function (k) { return !!VEC[norm(k)]; };
@@ -381,7 +419,7 @@
       };
       var order = ["athena", "orion", "nova", "atlas", "sphinx", "lyra", "kael", "vega"];
       var names = (opts.names && opts.names.length ? opts.names : [opts.name || "Joueur"]).map(function (n, i) { return String(n || ("Joueur " + (i + 1))).slice(0, 16); });
-      var total = Math.max(2, Math.min(8, opts.total || 8)); if (names.length > total) names = names.slice(0, total); if (!opts.total && names.length === 1) total = 8;
+      var total = Math.max(2, Math.min(opts.reseau ? 20 : 8, opts.total || 8)); /* jeu en réseau : jusqu'à 20 joueurs */ if (names.length > total) names = names.slice(0, total); if (!opts.total && names.length === 1) total = 8;
       var cats = (opts.cats || []).slice(0, names.length).map(function (c) { return c === "enfant" || c === "ado" ? c : "adulte"; }); while (cats.length < names.length) cats.push("adulte");
       var level = cats.indexOf("enfant") >= 0 || junior ? "enfant" : cats.indexOf("ado") >= 0 ? "ado" : "adulte"; S.level = level;
       var tm = level === "enfant" ? 2 : level === "ado" ? 1.5 : 1; S.timers = { hints: Math.round(S.timers.hints * tm), guess: Math.round(S.timers.guess * tm) };
@@ -391,7 +429,7 @@
       S.rounds = Math.max(1, Math.min(NX.ROUNDS, (opts.rounds | 0) || NX.ROUNDS));
       var DO = ["debutant", "intermediaire", "expert", "maitre"], cap = level === "enfant" ? 0 : level === "ado" ? 1 : 3; S.diffAsked = S.diff; if (DO.indexOf(S.diff) > cap) S.diff = DO[cap];
       names.forEach(function (n, i) { S.players.push({ id: i, cat: cats[i], name: n, human: true, score: 0, finds: 0, envelope: [], used: [], secret: null }); });
-      var nAi = total - names.length; for (var ai = 0; ai < nAi; ai++) { var k = order[ai]; S.players.push({ id: names.length + ai, name: PROFILES[k].name, human: false, prof: k, score: 0, finds: 0, envelope: [], used: [], secret: null }); }
+      var nAi = Math.min(order.length, total - names.length); for (var ai = 0; ai < nAi; ai++) { var k = order[ai]; S.players.push({ id: names.length + ai, name: PROFILES[k].name, human: false, prof: k, score: 0, finds: 0, envelope: [], used: [], secret: null }); }
       // équipes (mode Famille) : opts.teamNames = noms des équipes, opts.teams = index d'équipe de chaque humain ; les IA forment l'équipe « Les IA »
       if (opts.teamNames && opts.teamNames.length >= 2 && opts.teams) {
         S.teamNames = opts.teamNames.slice(0, 4).map(function (t, i) { return String(t || ("Équipe " + (i + 1))).slice(0, 20); });
@@ -457,6 +495,8 @@
       return { ok: true, entries: S.log.length };
     };
     G.extend = function (ms) { if (S.deadline && ms > 0) S.deadline += ms; };
+    /* Jeu en réseau : l'administrateur (ou l'absence d'un joueur) fait expirer le chronomètre en cours. */
+    G.expire = function () { if (S.deadline) S.deadline = now() - 1; };
     G.rearm = function () { if (S.state === "hints" && giver().human) setDeadline("hints"); else if (S.state === "guess" && hasHumanInvestigator()) setDeadline("guess"); };
     G.timersConfig = function () { return { hints: S.timers.hints, guess: S.timers.guess }; };
     /* Vue publique : jamais de secret avant révélation. */
@@ -610,7 +650,7 @@
       if (S.locked[pid]) return { ok: false, reason: "verrouille" };
       var r = NX.resolve(word);
       if (!r.ok) { var k = norm(word); if (!k) return { ok: false, reason: "vide" }; r = { ok: true, key: k, word: word.trim() }; }
-      if (usedKeys().indexOf(r.key) >= 0) return { ok: false, reason: "indice" };
+      /* Une réponse peut être n importe quel mot, même un indice déjà au tableau (elle sera simplement jugée juste ou fausse). */
       S.guesses[pid] = r.key; S.locked[pid] = true; log("reponse_verrouillee", { joueur: p.name });
       return { ok: true, word: r.word };
     };

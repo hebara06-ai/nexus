@@ -1,13 +1,19 @@
 /* NEXUS — mémoire de la tablette (service worker). Les voix, images et le dictionnaire restent en mémoire :
    le jeu démarre vite et la voix de Denise est instantanée, même avec un Wi-Fi faible. Version injectée par publier.ps1. */
-var V = "202612072116", CORE = "core-" + V, VOIX = "voix-6BCAA5D3", LM = "lm-2271478C";
+var V = "202612081322", CORE = "core-" + V, VOIX = "voix-2A0D98DB", LM = "lm-2271478C";
 self.addEventListener("install", function (e) { self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== CORE && k !== VOIX && k !== LM; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener("fetch", function (e) {
   var r = e.request, u = new URL(r.url);
-  if (r.method !== "GET" || u.origin !== location.origin || r.headers.get("range") || /\.mp4$/.test(u.pathname)) return;
+  if (r.method !== "GET" || u.origin !== location.origin) return;
+  if (/\.mp4$/.test(u.pathname)) { // vidéos : réseau d'abord ; hors ligne, la copie complète gardée par « Jouer hors ligne »
+    e.respondWith(fetch(r).then(function (res) { if (res.status === 200 && !r.headers.get("range")) { var c = res.clone(); caches.open(LM).then(function (x) { x.put(u.href, c); }); } return res; })
+      .catch(function () { return caches.open(LM).then(function (x) { return x.match(u.href); }).then(function (h) { return h || Response.error(); }); }));
+    return;
+  }
+  if (r.headers.get("range")) return;
   var p = u.pathname.replace(/^.*\/nexus\//, "");
   if (p === "" || p === "index.html") { // la page : toujours la dernière version si le réseau répond
     // Wi-Fi faible : au bout de 4 secondes on montre la copie en mémoire. On ne garde que les réponses valides.

@@ -232,6 +232,8 @@ body.inroom #hud{margin-bottom:34px}
 /* boutons d'icônes intégrés à la barre (plus de superposition) */
 body.inroom #topbtn{display:none}body.inroom #hud{margin-right:0}
 #hud .ic{width:34px;height:30px;padding:0;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+/* téléphone : la barre de partie passe sur deux lignes au lieu de cacher Menu, Réécouter, Musique, Réglages */
+@media (max-width:640px){body.inroom #hud{flex-wrap:wrap;justify-content:center;row-gap:4px;column-gap:6px;padding:4px 6px}body.inroom #hud .bar{flex:1 1 60px}}
 html.lite *{filter:none!important;mix-blend-mode:normal!important;backdrop-filter:none!important;text-shadow:none!important}
 html.lite .pl,html.lite .panel,html.lite .card{box-shadow:none!important}
 html.lite .pl.talk .av{animation:none}
@@ -613,6 +615,11 @@ table,.pl .sc,#hud,.hint .w em,#timer{font-variant-numeric:lining-nums tabular-n
 .intro .rings i{width:90vmax;height:90vmax}
 @keyframes ring{0%{transform:translate(-50%,-50%) scale(0);opacity:.9}100%{transform:translate(-50%,-50%) scale(1);opacity:0}}
 html.lite .intro button{animation:tagin .8s 2.9s both}
+/* Écran titre allégé (mesuré sur Galaxy Tab A : 20 → 55 i/s) : l'emblème tourne toujours, mais sans les rotations SVG internes (repeintes à chaque image), anneaux, étincelles ni lettres flottantes */
+html.lite .emb .r1,html.lite .emb .r2{animation:none}
+html.lite .intro .rings,html.lite .intro .sparkle{display:none}
+html.lite .intro .halo{animation:haloIn 1.6s both}
+html.lite .intro h1 span{animation-name:letter} /* garde l'entrée lettre par lettre (délais d'origine), sans le flottement sans fin */
 .ltn{background:rgba(255,215,220,.45);animation:ltnF2 .75s ease-out forwards}
 @keyframes ltnF2{0%{opacity:0}6%{opacity:1}12%{opacity:.12}18%{opacity:.8}40%{opacity:.15}100%{opacity:0}}
 html.lite .ltn path{filter:none;stroke-width:.8}
@@ -684,7 +691,7 @@ html.easy p,html.easy li{line-height:1.6}
 /* Animations calmes (réglage) ou préférence système « réduire les animations » : ni flashs, ni pulsations, ni secousses */
 html.calm *,html.calm *::before,html.calm *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 html.calm #flash{display:none!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}#flash{display:none!important}}
+/* animations identiques sur téléphone : seul le réglage « animations calmes » du jeu les coupe */@media (prefers-reduced-motion:reduce){html.calm-os *,html.calm-os *::before,html.calm-os *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}#flash{display:none!important}}
 /* Mode petit enfant : ambiance plus claire et douce, pas de fumée ni d'orage autour d'Hadès */
 html.petit body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(circle at 50% 15%,rgba(255,226,180,.16),rgba(140,190,255,.08) 60%,rgba(255,255,255,.04))}
 html.petit #devil .smk{display:none}
@@ -724,8 +731,9 @@ html.petit #devil .dv-bg{filter:brightness(1.25) saturate(.8)}
   window.addEventListener("error", function (e) { if (!e || (!e.message && !e.error)) return; rec((e.message || e.error) + " @ " + (e.filename || "") + ":" + (e.lineno || 0) + ":" + (e.colno || 0)); });
   window.addEventListener("unhandledrejection", function (e) { var r = e && e.reason; rec("Promesse rejetée : " + ((r && (r.stack || r.message)) || r)); });
 })();</script>
-<script src="lexicon.js?v=202612072116"></script>
-<script src="engine.js?v=202612072116"></script>
-<script src="app.js?v=202612072116"></script>
+<script src="lexicon.js?v=202612081322"></script>
+<script src="engine.js?v=202612081322"></script>
+<script src="reseau.js?v=202612081322"></script>
+<script src="app.js?v=202612081322"></script>
 </body>
 </html>
