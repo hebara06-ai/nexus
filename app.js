@@ -4683,7 +4683,7 @@
   }
   async function offFetch(L, prog) {
     var i = 0, ok = 0, ko = 0;
-    async function w() { while (i < L.length) { var u = L[i++]; for (var t = 0; t < 2; t++) { try { var r = await fetch(u); if (r.ok) { await r.arrayBuffer(); ok++; break; } } catch (e) {} if (t) ko++; } if (prog) prog(ok + ko, L.length, ko); } }
+    async function w() { while (i < L.length) { var u = L[i++]; for (var t = 0; t < 2; t++) { var ac = window.AbortController ? new AbortController() : null, to = ac && setTimeout(function () { ac.abort(); }, 30000); try { var r = await fetch(u, ac ? { signal: ac.signal } : {}); if (r.ok) { await r.arrayBuffer(); clearTimeout(to); ok++; break; } } catch (e) {} clearTimeout(to); /* fichier bloqué : abandonné au bout de 30 s puis réessayé */ if (t) ko++; } if (prog) prog(ok + ko, L.length, ko); } }
     await Promise.all([w(), w(), w(), w(), w(), w()]); return { ok: ok, ko: ko };
   }
   async function screenOffline() {
