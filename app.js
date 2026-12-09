@@ -4694,7 +4694,7 @@
   /* Jouer hors ligne : télécharge une fois tout le jeu (page, scripts, dictionnaire, images, vidéos, voix de Denise).
      Chaque fichier passe par le service worker (sw.js), qui le garde en mémoire sur l'appareil. */
   async function offList(full) {
-    var L = ["./", "index.html", "lexicon.js", "engine.js", "reseau.js", "app.js", "contenu/vague1.js", "contenu/vague2.js", "contenu/vague3.js", "contenu/vague4.js", "contenu/vague5.js", "peerjs.min.js", "semdata.json", "apprendre.html", "apprendre-anecdotes.html", "apprendre-niv1.html", "apprendre-niv2.html", "apprendre-niv3.html", "apprendre-niv4.html", "apprendre-niv5.html", "apprendre-niv6.html", "apprendre-niv7.html", "apprendre-niv8.html", "manifest.json", "icon-192.png", "icon-512.png", "fonts/Cinzel.woff2", "fonts/Cormorant.woff2", "fonts/CormorantItalic.woff2", "voix/index.json"];
+    var L = ["./", "index.html", "lexicon.js", "engine.js", "reseau.js", "app.js", "contenu/vague1.js", "contenu/vague2.js", "contenu/vague3.js", "contenu/vague4.js", "contenu/vague5.js", "contenu/vague6.js", "peerjs.min.js", "semdata.json", "apprendre.html", "apprendre-anecdotes.html", "apprendre-niv1.html", "apprendre-niv2.html", "apprendre-niv3.html", "apprendre-niv4.html", "apprendre-niv5.html", "apprendre-niv6.html", "apprendre-niv7.html", "apprendre-niv8.html", "manifest.json", "icon-192.png", "icon-512.png", "fonts/Cinzel.woff2", "fonts/Cormorant.woff2", "fonts/CormorantItalic.woff2", "voix/index.json"];
     Array.prototype.forEach.call(document.scripts, function (s) { if (s.src && s.src.indexOf(location.origin) === 0) L.push(s.src); });
     try { var src = (await (await fetch(document.querySelector('script[src*="app.js"]').src)).text()) + document.documentElement.innerHTML, m, re = /img\/[\w-]+\.(?:webp|png|jpg|mp4)(?:\?q=\d+)?/g; while ((m = re.exec(src))) L.push(m[0]); } catch (e) {}
     if (full) {
@@ -4734,7 +4734,12 @@
     };
   }
   /* Après une mise à jour du jeu, un appareil installé hors ligne reprend en silence les fichiers de base (petits). */
-  setTimeout(function () { try { var v = localStorage.getItem("nx_offline_v"), cur = document.querySelector('script[src*="app.js"]').src; if (v && v !== cur && navigator.onLine && navigator.serviceWorker && navigator.serviceWorker.controller) offList(true).then(async function (L) { var M = []; for (var u of L) { if (/^(voix\/|motlist|motvec)/.test(u) && await caches.match(u)) continue; M.push(u); } return offFetch(M); }) /* nouvelle version : on ne prend que les fichiers neufs et les voix qui manquent */.then(function (r) { if (!r.ko) localStorage.setItem("nx_offline_v", cur); }); } catch (e) {} }, 20000);
+  setTimeout(function () { try { var v = localStorage.getItem("nx_offline_v"), cur = document.querySelector('script[src*="app.js"]').src; if (v && v !== cur && navigator.onLine && navigator.serviceWorker && navigator.serviceWorker.controller) offList(true).then(async function (L) {
+      /* petite barre visible en bas de l'écran : on voit la mise à jour avancer */
+      var b = document.createElement("div"); b.id = "offMaj"; b.style.cssText = "position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:9999;background:rgba(29,10,15,.92);color:#f3c477;border:1px solid #6a2030;border-radius:10px;padding:4px 12px;font:13px sans-serif;pointer-events:none"; b.textContent = "📥 Mise à jour hors ligne : vérification…"; document.body.appendChild(b);
+      var vc = await caches.open("voix-pack"), M = []; for (var u of L) { if (/^voix\//.test(u) ? await vc.match(u) : /^(motlist|motvec)/.test(u) && await caches.match(u)) continue; M.push(u); }
+      var r = await offFetch(M, function (n, t) { b.textContent = "📥 Mise à jour hors ligne : " + n + " / " + t; });
+      b.textContent = r.ko ? "📥 Mise à jour hors ligne : " + r.ko + " fichiers à reprendre plus tard" : "✔ Hors ligne à jour"; setTimeout(function () { b.remove(); }, 5000); return r; }) /* nouvelle version : on ne prend que les fichiers neufs et les voix qui manquent */.then(function (r) { if (!r.ko) localStorage.setItem("nx_offline_v", cur); }); } catch (e) {} }, 20000);
   function screenMenu() {
     var save = LS.get("nexus_save", null), l = Prof.lvl(), dd = Prof.d.daily[Prof.day()], dayDone = dd && dd.solved;
     show('<div class="center" style="padding-top:2px"><div class="logo" style="font-size:2.3rem">NEXUS</div>' +
