@@ -1,6 +1,6 @@
 /* NEXUS — mémoire de la tablette (service worker). Les voix, images et le dictionnaire restent en mémoire :
    le jeu démarre vite et la voix de Denise est instantanée, même avec un Wi-Fi faible. Version injectée par publier.ps1. */
-var V = "202612090001", CORE = "core-" + V, VOIX = "voix-5072A91A", LM = "lm-2271478C";
+var V = "202612091047", CORE = "core-" + V, VOIX = "voix-F05D0906", LM = "lm-2271478C";
 self.addEventListener("install", function (e) { self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== CORE && k !== VOIX && k !== LM; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
