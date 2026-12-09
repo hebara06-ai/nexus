@@ -1,9 +1,9 @@
 /* NEXUS — mémoire de la tablette (service worker). Les voix, images et le dictionnaire restent en mémoire :
    le jeu démarre vite et la voix de Denise est instantanée, même avec un Wi-Fi faible. Version injectée par publier.ps1. */
-var V = "202612091047", CORE = "core-" + V, VOIX = "voix-F05D0906", LM = "lm-2271478C";
+var V = "202612091057", CORE = "core-" + V, VOIX = "voix-pack" /* nom fixe : les numéros des voix ne changent jamais, on garde donc les voix déjà téléchargées d une version à l autre */, LM = "lm-2271478C";
 self.addEventListener("install", function (e) { self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
-  e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== CORE && k !== VOIX && k !== LM; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
+  e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== CORE && k !== LM && k.indexOf("voix-") !== 0; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener("fetch", function (e) {
   var r = e.request, u = new URL(r.url);
@@ -22,6 +22,10 @@ self.addEventListener("fetch", function (e) {
       var done = false, t = setTimeout(function () { caches.match("index.html").then(function (h) { if (h && !done) { done = true; ok(h); } }); }, 4000);
       net.then(function (res) { if (!done) { done = true; clearTimeout(t); ok(res); } }).catch(function () { caches.match("index.html").then(function (h) { if (!done) { done = true; clearTimeout(t); ok(h || Response.error()); } }); });
     }));
+    return;
+  }
+  if (/^voix\/\d+\.mp3$/.test(p)) { // voix : copie en mémoire (même dans un ancien tiroir « voix-… »), sinon réseau puis mise en mémoire
+    e.respondWith(caches.match(r).then(function (hit) { return hit || fetch(r).then(function (res) { if (res.status === 200) { var c = res.clone(); caches.open(VOIX).then(function (x) { x.put(r, c); }); } return res; }); }));
     return;
   }
   var name = /^voix\/\d+\.mp3$/.test(p) ? VOIX : /^(motvec\.bin|motlist\.txt)$/.test(p) ? LM : CORE;

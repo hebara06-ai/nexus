@@ -4734,7 +4734,7 @@
     };
   }
   /* Après une mise à jour du jeu, un appareil installé hors ligne reprend en silence les fichiers de base (petits). */
-  setTimeout(function () { try { var v = localStorage.getItem("nx_offline_v"), cur = document.querySelector('script[src*="app.js"]').src; if (v && v !== cur && navigator.onLine && navigator.serviceWorker && navigator.serviceWorker.controller) offList(false).then(function (L) { return offFetch(L); }).then(function (r) { if (!r.ko) localStorage.setItem("nx_offline_v", cur); }); } catch (e) {} }, 20000);
+  setTimeout(function () { try { var v = localStorage.getItem("nx_offline_v"), cur = document.querySelector('script[src*="app.js"]').src; if (v && v !== cur && navigator.onLine && navigator.serviceWorker && navigator.serviceWorker.controller) offList(true).then(async function (L) { var M = []; for (var u of L) { if (/^(voix\/|motlist|motvec)/.test(u) && await caches.match(u)) continue; M.push(u); } return offFetch(M); }) /* nouvelle version : on ne prend que les fichiers neufs et les voix qui manquent */.then(function (r) { if (!r.ko) localStorage.setItem("nx_offline_v", cur); }); } catch (e) {} }, 20000);
   function screenMenu() {
     var save = LS.get("nexus_save", null), l = Prof.lvl(), dd = Prof.d.daily[Prof.day()], dayDone = dd && dd.solved;
     show('<div class="center" style="padding-top:2px"><div class="logo" style="font-size:2.3rem">NEXUS</div>' +
