@@ -328,6 +328,8 @@
   var PACK = null;
   function packKey(t) { return String(t).replace(/\s+/g, " ").trim(); }
   var PACKP;
+  /* Voix en ligne : rangées par tiroirs de 25 000 dans des sites voisins (nexus-voix1, nexus-voix2…), car GitHub limite chaque site à 1 Go. En local : dossier voix/. */
+  function voixURL(id) { return /github\.io$/.test(location.hostname) ? "../nexus-voix" + (Math.floor(id / 25000) + 1) + "/" + id + ".mp3" : "voix/" + id + ".mp3"; }
   function loadPack(n) { if (PACK || (PACKP && !n)) return PACKP; PACKP = fetch("voix/index.json", { cache: "no-cache" }).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) { PACK = j; NORM = null; warmNorm(j); }).catch(function () { if ((n | 0) < 5) setTimeout(function () { loadPack((n | 0) + 1); }, 3000); }); return PACKP; }
   /* Index normalisé des phrases enregistrées (14 000+) préparé par tranches en arrière-plan : sinon ~300 ms de gel à la première réplique sur tablette. */
   function warmNorm(P) { var ks = Object.keys(P), m = {}, i = 0; (function step() { if (PACK !== P || NORM) return; for (var e = Math.min(ks.length, i + 1200); i < e; i++) { var nk = normK(ks[i]); if (nk && m[nk] == null) m[nk] = P[ks[i]]; } if (i < ks.length) setTimeout(step, 30); else NORM = m; })(); }
@@ -344,12 +346,12 @@
     return out; }
   function envOf(b) { var d = b.getChannelData(0), h = Math.round(b.sampleRate * 0.02), n = Math.ceil(d.length / h), e = new Float32Array(n), mx = 1e-4, j, k; for (j = 0; j < n; j++) { var s2 = 0, a = j * h, z = Math.min(d.length, a + h); for (k = a; k < z; k += 4) s2 += d[k] * d[k]; e[j] = Math.sqrt(s2 * 4 / Math.max(1, z - a)); if (e[j] > mx) mx = e[j]; } for (j = 0; j < n; j++) e[j] = Math.min(1, e[j] / mx * 1.25); return e; }
   function trimB(b) { var d = b.getChannelData(0), a = 0, e = d.length - 1, th = 0.008, sr = b.sampleRate; while (a < e && Math.abs(d[a]) < th) a++; while (e > a && Math.abs(d[e]) < th) e--; return { b: b, o: Math.max(0, a / sr - 0.03), d: Math.min(b.duration, (e - a) / sr + 0.1), env: envOf(b) }; }
-  function getBuf(id) { if (BUFC[id]) return BUFC[id]; var p = Promise.race([fetch("voix/" + id + ".mp3"), new Promise(function (_, j) { setTimeout(function () { j(new Error("lent")); }, 9000); })]).then(function (r) { if (!r.ok) throw new Error("pack"); return r.arrayBuffer(); }).then(function (ab) { return new Promise(function (res, rej) { Aud.ctx.decodeAudioData(ab, res, rej); }); }).then(trimB);
+  function getBuf(id) { if (BUFC[id]) return BUFC[id]; var p = Promise.race([fetch(voixURL(id)), new Promise(function (_, j) { setTimeout(function () { j(new Error("lent")); }, 9000); })]).then(function (r) { if (!r.ok) throw new Error("pack"); return r.arrayBuffer(); }).then(function (ab) { return new Promise(function (res, rej) { Aud.ctx.decodeAudioData(ab, res, rej); }); }).then(trimB);
     BUFC[id] = p; BUFN.push(id); if (BUFN.length > 70) delete BUFC[BUFN.shift()]; p.catch(function () { delete BUFC[id]; }); return p; }
   function prefetch(text) { try { if (!PACK || !Aud.ctx || !cfg.voice || cfg.muted || FAST) return; splitText(text).slice(0, 2).forEach(function (pt) { var ids = plan(pt); if (ids) ids.forEach(getBuf); }); } catch (e) {} }
   function heard() { var c = Aud.ctx; try { var o = c.getOutputTimestamp && c.getOutputTimestamp(); if (o && o.contextTime > 0) return o.contextTime; } catch (e) {} return c.currentTime - (c.baseLatency || 0.05) - (LITE ? 0.08 : 0.03); }
   function fetchBuf(who, text) {
-    if (!srv.tts) { var id = PACK && PACK[packKey(text)]; if (id == null) return Promise.reject(new Error("hors pack")); return fetch("voix/" + id + ".mp3").then(function (r) { if (!r.ok) throw new Error("pack"); return r.arrayBuffer(); }).then(function (ab) { return new Promise(function (res, rej) { Aud.ctx.decodeAudioData(ab, res, rej); }); }); }
+    if (!srv.tts) { var id = PACK && PACK[packKey(text)]; if (id == null) return Promise.reject(new Error("hors pack")); return fetch(voixURL(id)).then(function (r) { if (!r.ok) throw new Error("pack"); return r.arrayBuffer(); }).then(function (ab) { return new Promise(function (res, rej) { Aud.ctx.decodeAudioData(ab, res, rej); }); }); }
     var p = fetch("/tts?v=" + who + (who === "mc" ? "&x=" + encodeURIComponent(cfg.edgeVoice || "") : "") + "&r=" + (cfg.rate || 1) + "&t=" + encodeURIComponent(text)).then(function (r) { if (!r.ok) throw new Error("tts"); return r.arrayBuffer(); })
       .then(function (ab) { return new Promise(function (res, rej) { Aud.ctx.decodeAudioData(ab, res, rej); }); });
     return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error("tts lent")); }, 15000); })]);
@@ -4694,7 +4696,7 @@
   /* Jouer hors ligne : télécharge une fois tout le jeu (page, scripts, dictionnaire, images, vidéos, voix de Denise).
      Chaque fichier passe par le service worker (sw.js), qui le garde en mémoire sur l'appareil. */
   async function offList(full) {
-    var L = ["./", "index.html", "lexicon.js", "engine.js", "reseau.js", "app.js", "contenu/vague1.js", "contenu/vague2.js", "contenu/vague3.js", "contenu/vague4.js", "contenu/vague5.js", "contenu/vague6.js", "contenu/vague7.js", "contenu/vague8.js", "contenu/vague9.js", "contenu/vague0.js", "peerjs.min.js", "semdata.json", "apprendre.html", "apprendre-anecdotes.html", "apprendre-niv1.html", "apprendre-niv2.html", "apprendre-niv3.html", "apprendre-niv4.html", "apprendre-niv5.html", "apprendre-niv6.html", "apprendre-niv7.html", "apprendre-niv8.html", "manifest.json", "icon-192.png", "icon-512.png", "fonts/Cinzel.woff2", "fonts/Cormorant.woff2", "fonts/CormorantItalic.woff2", "voix/index.json"];
+    var L = ["./", "index.html", "lexicon.js", "engine.js", "reseau.js", "app.js", "contenu/vague1.js", "contenu/vague2.js", "contenu/vague3.js", "contenu/vague4.js", "contenu/vague5.js", "contenu/vague6.js", "contenu/vague7.js", "contenu/vague8.js", "contenu/vague9.js", "contenu/vague0.js", "contenu/vague10.js", "generateurs.js", "peerjs.min.js", "semdata.json", "apprendre.html", "apprendre-anecdotes.html", "apprendre-niv1.html", "apprendre-niv2.html", "apprendre-niv3.html", "apprendre-niv4.html", "apprendre-niv5.html", "apprendre-niv6.html", "apprendre-niv7.html", "apprendre-niv8.html", "manifest.json", "icon-192.png", "icon-512.png", "fonts/Cinzel.woff2", "fonts/Cormorant.woff2", "fonts/CormorantItalic.woff2", "voix/index.json"];
     Array.prototype.forEach.call(document.scripts, function (s) { if (s.src && s.src.indexOf(location.origin) === 0) L.push(s.src); });
     try { var src = (await (await fetch(document.querySelector('script[src*="app.js"]').src)).text()) + document.documentElement.innerHTML, m, re = /img\/[\w-]+\.(?:webp|png|jpg|mp4)(?:\?q=\d+)?/g; while ((m = re.exec(src))) L.push(m[0]); } catch (e) {}
     if (full) {
@@ -4706,7 +4708,7 @@
   }
   async function offFetch(L, prog) {
     var i = 0, ok = 0, ko = 0;
-    async function w() { while (i < L.length) { var u = L[i++]; for (var t = 0; t < 2; t++) { var ac = window.AbortController ? new AbortController() : null, to = ac && setTimeout(function () { ac.abort(); }, 30000); try { var r = await fetch(u, ac ? { signal: ac.signal } : {}); if (r.ok) { await r.arrayBuffer(); clearTimeout(to); ok++; break; } } catch (e) {} clearTimeout(to); /* fichier bloqué : abandonné au bout de 30 s puis réessayé */ if (t) ko++; } if (prog) prog(ok + ko, L.length, ko); } }
+    async function w() { while (i < L.length) { var u = L[i++]; for (var t = 0; t < 2; t++) { var ac = window.AbortController ? new AbortController() : null, to = ac && setTimeout(function () { ac.abort(); }, 30000); try { var vm = /^voix\/(\d+)\.mp3$/.exec(u), r = await fetch(vm ? voixURL(+vm[1]) : u, ac ? { signal: ac.signal } : {}); if (r.ok) { await r.arrayBuffer(); clearTimeout(to); ok++; break; } } catch (e) {} clearTimeout(to); /* fichier bloqué : abandonné au bout de 30 s puis réessayé */ if (t) ko++; } if (prog) prog(ok + ko, L.length, ko); } }
     await Promise.all([w(), w(), w(), w(), w(), w()]); return { ok: ok, ko: ko };
   }
   async function screenOffline() {
@@ -4714,7 +4716,7 @@
     var est = null; try { est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; } catch (e) {}
     var libre = est ? Math.round((est.quota - est.usage) / 1e6) : null;
     show('<div class="panel center"><div class="big">📥 Jouer hors ligne</div><p>Le jeu se télécharge une seule fois sur cet appareil : ensuite il marche <b>sans internet</b>, avec la voix de Denise, le dictionnaire et les vidéos d\'Hadès.</p>' +
-      '<p class="mut">Taille : environ <b>440 Mo</b> (voix 404 Mo, dictionnaire 25 Mo, vidéos 9 Mo). Préférez le Wi-Fi.' + (libre !== null ? ' Place disponible pour le jeu : environ ' + libre + ' Mo.' : '') + '</p>' +
+      '<p class="mut">Taille : environ <b>1,4 Go</b> (surtout la voix de Denise : plus de 74 000 phrases). Préférez le Wi-Fi.' + (libre !== null ? ' Place disponible pour le jeu : environ ' + libre + ' Mo.' : '') + '</p>' +
       (fait ? '<p>✔ Déjà installé le ' + esc(new Date(+fait).toLocaleDateString("fr-FR")) + '. Vous pouvez relancer pour mettre à jour.</p>' : '') +
       (!ONLINE ? '<p>✔ Cette version tourne directement depuis cet ordinateur (mode local) : elle marche déjà sans internet, rien à télécharger.</p>' : sw ? '' : '<p>⚠ Rechargez d\'abord la page une fois (avec internet), puis revenez ici.</p>') +
       (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && "ontouchend" in document ? '<p>📱 <b>Sur iPhone / iPad :</b> ouvrez d\'abord le jeu dans Safari, touchez <b>Partager → Sur l\'écran d\'accueil</b>, puis lancez NEXUS depuis cette icône avant de télécharger. Sinon, iOS peut effacer les fichiers si le jeu n\'est pas ouvert pendant quelques jours.</p>' : '') +
@@ -4723,7 +4725,7 @@
       '<p><button id="offGo"' + (sw ? '' : ' disabled') + '>Télécharger</button> <button class="ghost" id="offBack">Retour</button></p></div>');
     $("#offBack").onclick = screenMenu;
     $("#offGo").onclick = async function () {
-      if (libre !== null && libre < 480) { $("#offT").textContent = "Pas assez de place sur l'appareil (il faut environ 480 Mo libres)."; return; }
+      if (libre !== null && libre + est.usage / 1e6 < 1600) { $("#offT").textContent = "Pas assez de place sur l'appareil (il faut environ 1,6 Go libres)."; return; }
       this.disabled = true; $("#offBack").disabled = true; $("#offP").style.display = "block";
       try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
       $("#offT").textContent = "Préparation…";
@@ -4747,9 +4749,9 @@
       '<div style="max-width:300px;margin:0 auto" class="xp"><i style="width:' + Math.round(Prof.prog() * 100) + '%"></i></div></div><div class="menu">' +
       '<button id="mNew" class="big" style="padding:11px">Nouvelle partie</button>' + (save ? '<button id="mRes" class="ghost">Reprendre (manche ' + save.round + ', tour ' + save.turn + ')</button>' : "") +
       '<button id="mDaily" class="' + (dayDone ? "ghost" : "") + '">🌅 Défi du jour ' + (dayDone ? "— résolu ✔" : dd && dd.gave ? "— mot révélé" : "— nouveau !") + '</button>' + (window.NXNet ? '<button id="mNet" class="ghost">📡 Jouer en réseau</button>' : "") +
-      '<div class="row" style="justify-content:center"><button id="mTrain" class="ghost sm">Entraînement</button><button id="mQuiz" class="ghost sm">❓ Quiz seul</button><button id="mTut" class="ghost sm">Tutoriel</button><button id="mRules" class="ghost sm">Règlement</button><button id="mLearn" class="ghost sm">📚 Apprendre</button> <button id="mOff" class="ghost sm">📥 Hors ligne</button><button id="mProf" class="ghost sm">Succès</button><button id="mIntro" class="ghost sm">Revoir l\'intro</button><button id="mHist" class="ghost sm">Historique</button><button id="mLb" class="ghost sm">Classement</button></div>' +
+      '<div class="row" style="justify-content:center"><button id="mTrain" class="ghost sm">Entraînement</button><button id="mQuiz" class="ghost sm">❓ Quiz seul</button><button id="mCalc" class="ghost sm">🧮 Calcul mental</button><button id="mTut" class="ghost sm">Tutoriel</button><button id="mRules" class="ghost sm">Règlement</button><button id="mLearn" class="ghost sm">📚 Apprendre</button> <button id="mOff" class="ghost sm">📥 Hors ligne</button><button id="mProf" class="ghost sm">Succès</button><button id="mIntro" class="ghost sm">Revoir l\'intro</button><button id="mHist" class="ghost sm">Historique</button><button id="mLb" class="ghost sm">Classement</button></div>' +
       '<div class="mut center" style="font-size:.72rem">' + (srv.sem ? "Moteur sémantique : tous les mots français" : "Mode hors ligne : lexique limité") + ' · Voix : ' + (srv.tts ? "neuronale" : "du navigateur") + ' · Dictée : ' + (srv.stt || WebSR ? "disponible" : "indisponible") + "</div></div>");
-    $("#mNew").onclick = screenSetup; $("#mTut").onclick = screenTutorial; $("#mTrain").onclick = function () { screenTrain(false); }; $("#mQuiz").onclick = screenQuiz; $("#mDaily").onclick = function () { screenTrain(true); }; $("#mRules").onclick = function () { screenRules(); }; $("#mLearn").onclick = function () { location.href = "apprendre.html"; }; $("#mOff").onclick = screenOffline; $("#mHist").onclick = screenHistory; $("#mLb").onclick = screenLeaderboard; $("#mProf").onclick = screenProfile; $("#mIntro").onclick = async function () { await cinematic(); screenMenu(); };
+    $("#mNew").onclick = screenSetup; $("#mTut").onclick = screenTutorial; $("#mTrain").onclick = function () { screenTrain(false); }; $("#mQuiz").onclick = screenQuiz; if ($("#mCalc")) $("#mCalc").onclick = screenCalc; $("#mDaily").onclick = function () { screenTrain(true); }; $("#mRules").onclick = function () { screenRules(); }; $("#mLearn").onclick = function () { location.href = "apprendre.html"; }; $("#mOff").onclick = screenOffline; $("#mHist").onclick = screenHistory; $("#mLb").onclick = screenLeaderboard; $("#mProf").onclick = screenProfile; $("#mIntro").onclick = async function () { await cinematic(); screenMenu(); };
     if (save) $("#mRes").onclick = function () { Aud.init(); resumeGame(save); };
     if ($("#mNet")) $("#mNet").onclick = function () { Aud.init(); window.NXNet.menu(); };
   }
@@ -5059,6 +5061,106 @@
       show('<h2 class="center">❓ Quiz seul — résultat</h2><div class="panel center"><div class="big">' + sc + " / " + QZ_N + '</div><p class="gold">' + (rec ? "Nouveau record à ce niveau !" : "Record à ce niveau : " + old + " / " + QZ_N) + '</p><p class="mut">+' + sc * 5 + ' XP</p></div><div class="center" style="margin-top:10px"><button class="ghost" id="qmenu">Menu</button> <button id="qagain" class="big" style="padding:10px 30px">Rejouer</button></div>');
       $("#qmenu").onclick = function () { Voice.flush(); Cine.set("menu"); screenMenu(); }; $("#qagain").onclick = function () { Voice.flush(); r(); };
       say(sc === QZ_N ? "Dix sur dix. Sans faute. Même moi, je suis impressionné… un peu." : sc >= 7 ? "Score : " + sc + " sur dix. Pas mal du tout. Je vous tiens à l'œil." : sc >= 4 || st.n <= 2 || isPetit() ? "Score : " + sc + " sur dix. Peut mieux faire. Revenez me défier." : /* enfants : pas de « Néant » */ "Score : " + sc + " sur dix. Ahahah ! Le Néant vous attend pour réviser.", "mc");
+    }
+    r();
+  }
+
+  /* ================= 🧮 CALCUL MENTAL (ajout) =================
+     10 exercices fabriqués par generateurs.js (window.NX_GEN) : niveau 1 à 8, thème au choix, réponse en choix multiple ou en saisie libre
+     (pavé numérique tactile ; virgule ou point, fractions équivalentes acceptées). « 💡 Indice » : trois indices progressifs.
+     Erreur : on explique pourquoi la réponse est fausse, puis la méthode. Meilleur score par niveau (nexus_calc_best) ;
+     réussite par type (nexus_calc_stats) : les types ratés reviennent plus souvent.
+     Voix : l'énoncé est lu par Denise seulement si tous ses morceaux sont enregistrés ; sinon il s'affiche sans voix (jamais de voix robot). */
+  var CM_N = 10;
+  function cmDicible(t) { try { return !!(PACK && splitText(t).every(function (p) { return plan(p); })); } catch (e) { return false; } }
+  function cmDire(t) { return cmDicible(t) ? say(t, "mc") : Promise.resolve(); }
+  function screenCalc() {
+    var GEN = window.NX_GEN; if (!GEN) { toast("Calcul mental indisponible : rechargez la page."); return; }
+    Aud.init(); ui.abort = false; Voice.flush();
+    var st = LS.get("nexus_calc_cfg", null); if (!st || typeof st !== "object") st = {};
+    if (!(st.n >= 1 && st.n <= 8)) st.n = quizNivChoisi(); if (!st.th) st.th = "tout"; if (st.mode !== "libre") st.mode = "qcm";
+    var petit = isPetit();
+    function niv() { return petit ? 1 : st.n; }
+    function r() {
+      var n = niv(), ths = GEN.themesDuNiveau(n), best = LS.get("nexus_calc_best", {}), b = best["n" + n];
+      if (st.th !== "tout" && !ths.some(function (t) { return t.id === st.th; })) st.th = "tout";
+      show('<h2 class="center">🧮 Calcul mental</h2><div class="panel center"><p class="mut" style="margin:2px 0 8px">' + CM_N + ' exercices de calcul, toujours nouveaux. Des indices si besoin, et chaque erreur expliquée.</p>' +
+        '<h3>Niveau</h3>' + (petit ? '<p class="mut">Mode petit enfant : niveau 1 (Enfant).</p>' : quizNivHtml(st.n)) +
+        '<h3>Thème</h3><div class="row" style="justify-content:center;flex-wrap:wrap;gap:5px">' + [{ id: "tout", nom: "Tout" }].concat(ths).map(function (t) { return '<button class="sm' + (st.th === t.id ? "" : " ghost") + '" data-cth="' + t.id + '">' + esc(t.nom) + "</button>"; }).join("") + "</div>" +
+        '<h3>Réponse</h3><div class="row" style="justify-content:center"><button class="sm' + (st.mode === "qcm" ? "" : " ghost") + '" data-cmo="qcm">Choix multiple</button><button class="sm' + (st.mode === "libre" ? "" : " ghost") + '" data-cmo="libre">Saisie libre</button></div>' +
+        '<p class="gold" style="margin:10px 0 2px">' + (b != null ? "Meilleur score à ce niveau : " + b + " / " + CM_N : "Aucun score à ce niveau pour l'instant.") + '</p></div><div class="center" style="margin-top:10px"><button class="ghost" id="back">Retour</button> <button id="cgo" class="big" style="padding:10px 34px">Commencer</button></div>');
+      document.querySelectorAll("[data-qn]").forEach(function (e) { e.onclick = function () { st.n = +e.dataset.qn; LS.set("nexus_calc_cfg", st); r(); }; });
+      document.querySelectorAll("[data-cth]").forEach(function (e) { e.onclick = function () { st.th = e.dataset.cth; LS.set("nexus_calc_cfg", st); r(); }; });
+      document.querySelectorAll("[data-cmo]").forEach(function (e) { e.onclick = function () { st.mode = e.dataset.cmo; LS.set("nexus_calc_cfg", st); r(); }; });
+      $("#back").onclick = function () { Cine.set("menu"); screenMenu(); }; $("#cgo").onclick = function () { LS.set("nexus_calc_cfg", st); run(); };
+    }
+    /* Pose un exercice ; se résout en { ok } après « Suivant », ou { stop: true } après « Arrêter ». */
+    function poser(ex, k, sc) {
+      return new Promise(function (fini) {
+        var u = ex.unite ? " " + ex.unite : "", nInd = 0, fait = false, saisie = "", libre = st.mode === "libre";
+        var ord = [0, 1, 2].sort(function () { return Math.random() - 0.5; });
+        var pave = ["7", "8", "9", "⌫", "4", "5", "6", ",", "1", "2", "3", "/", "−", "0", ex.kind === "heure" ? "h" : "", "OK"];
+        show('<h2 class="center">🧮 Calcul mental</h2><div class="panel center"><div class="row" style="justify-content:center"><span class="pill">Exercice <b class="gold">' + (k + 1) + "</b> / " + CM_N + '</span><span class="pill">Score <b class="gold" id="cs">' + sc + '</b></span><span class="pill">' + esc(QNIV[ex.n] || "") + "</span></div>" +
+          '<p class="mut" style="margin:6px 0 0;font-size:.78rem">' + esc(ex.nomType) + "</p>" +
+          '<div style="font-size:1.3rem;margin:10px 4px;line-height:1.4;color:#fff">' + esc(ex.qChiffres) + "</div>" +
+          '<div id="cind" style="text-align:left;max-width:560px;margin:0 auto"></div>' +
+          (libre ? '<div id="cin" class="pill" style="font-size:1.4rem;min-width:150px;min-height:42px;justify-content:center;margin:6px auto">&nbsp;</div>' +
+            '<div id="cpave" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:300px;margin:6px auto">' + pave.map(function (t) { return t ? '<button class="' + (t === "OK" ? "" : "ghost") + '" data-ck="' + t + '" style="padding:11px 0;font-size:1.15rem">' + (t === "OK" ? "✔" : t) + "</button>" : "<span></span>"; }).join("") + "</div>"
+            : '<div id="cqcm" style="display:grid;gap:7px;max-width:420px;margin:8px auto">' + ord.map(function (i) { return '<button class="ghost" data-co="' + i + '" style="padding:11px;font-size:1.15rem">' + esc(ex.o[i] + u) + "</button>"; }).join("") + "</div>") +
+          '<div id="cfb" style="max-width:560px;margin:6px auto 0;text-align:left"></div></div>' +
+          '<div class="center" style="margin-top:10px"><button class="ghost" id="cstop">Arrêter</button> <button class="ghost" id="cindb">💡 Indice</button> <button id="cnext" style="display:none;padding:10px 30px">' + (k === CM_N - 1 ? "Résultat" : "Suivant") + "</button></div>");
+        cmDire(ex.q);
+        function finir(res) { document.removeEventListener("keydown", clavier); Voice.flush(); fini(res); }
+        $("#cstop").onclick = function () { finir({ stop: true }); Cine.set("menu"); screenMenu(); };
+        $("#cindb").onclick = function () {
+          if (nInd >= ex.indices.length) return; var d = document.createElement("p"); d.className = "mut"; d.style.margin = "3px 0"; d.textContent = "💡 " + ex.indices[nInd++]; $("#cind").appendChild(d);
+          if (nInd >= ex.indices.length) $("#cindb").disabled = true; Aud.play("tick");
+        };
+        $("#cnext").onclick = function () { finir({ ok: fait === "ok" }); };
+        function corriger(ok, pourquoi, choix) {
+          fait = ok ? "ok" : "ko"; $("#cindb").disabled = true; $("#cnext").style.display = "";
+          document.querySelectorAll("#cqcm button, #cpave button").forEach(function (b) { b.disabled = true; });
+          if (choix != null) { var bb = document.querySelector('[data-co="' + choix + '"]'), bg = document.querySelector('[data-co="0"]'); if (bg) bg.style.borderColor = "#3c3"; if (bb && !ok) bb.style.borderColor = "#e33"; }
+          if (ok) { $("#cs").textContent = sc + 1; Aud.play("ok"); cmDire("Bonne réponse !"); }
+          else { Aud.play("bad"); cmDire("Ce n'est pas ça."); }
+          $("#cfb").innerHTML = (ok ? '<p class="gold" style="margin:4px 0">✔ Bonne réponse : ' + esc(ex.reponse + u) + "</p>" : '<p style="margin:4px 0;color:#ff8a8a">✘ ' + esc(pourquoi || "Ce n'est pas le bon résultat.") + '</p><p class="gold" style="margin:4px 0">La bonne réponse : ' + esc(ex.reponse + u) + "</p>") +
+            '<p class="mut" style="margin:4px 0;font-size:.9rem"><b>Méthode :</b> ' + esc(ex.methode) + "</p>";
+          var nx = $("#cnext"); if (nx && nx.scrollIntoView) try { nx.scrollIntoView({ block: "nearest" }); } catch (e) {}
+        }
+        function valider() {
+          if (fait || !saisie.trim()) return; var v = GEN.verifier(ex, saisie);
+          if (!v.ok && !v.equiv && GEN.lire(ex, saisie) == null && ex.accepte.indexOf(saisie.trim()) < 0) { $("#cfb").innerHTML = '<p class="mut">' + esc(v.pourquoi) + "</p>"; return; }
+          corriger(v.ok, v.pourquoi);
+        }
+        function touche(t) {
+          if (fait) return; if (t === "OK") return valider(); if (t === "⌫") saisie = saisie.slice(0, -1); else if (saisie.length < 14) saisie += t === "−" ? "-" : t;
+          $("#cin").innerHTML = saisie ? esc(saisie.replace(/-/g, "−")) : "&nbsp;";
+        }
+        function clavier(e) { if (!libre || fait) return; var k2 = e.key; if (/^[0-9]$/.test(k2) || k2 === "," || k2 === "." || k2 === "/" || k2 === "h" || k2 === ":") touche(k2 === "." ? "," : k2 === ":" ? "h" : k2); else if (k2 === "-") touche("−"); else if (k2 === "Backspace") touche("⌫"); else if (k2 === "Enter") touche("OK"); else return; e.preventDefault(); }
+        if (libre) { document.addEventListener("keydown", clavier); document.querySelectorAll("[data-ck]").forEach(function (b) { b.onclick = function () { touche(b.dataset.ck); }; }); }
+        else document.querySelectorAll("[data-co]").forEach(function (b) { b.onclick = function () { if (fait) return; var i = +b.dataset.co, v = GEN.verifier(ex, ex.o[i]); corriger(i === 0, i === 0 ? "" : v.pourquoi, i); }; });
+      });
+    }
+    async function run() {
+      var n = niv(), sc = 0, vus = {}, stats = LS.get("nexus_calc_stats", {}), rates = {}; if (!stats || typeof stats !== "object") stats = {};
+      ui.abort = false; Cine.set("menu"); /* décor calme : le personnage ne cache pas la correction sur téléphone */
+      var tires = {};
+      /* Poids d'un type : 1 s'il est toujours réussi, jusqu'à 4 s'il est souvent raté (lissé) ; déjà tiré deux fois dans la série : poids réduit, pour varier. */
+      function poids() { var p = {}; GEN.typesDispo(n, st.th).forEach(function (id) { var s = stats[id] || [0, 0]; p[id] = (1 + 3 * (s[1] - s[0] + 0.5) / (s[1] + 2)) * ((tires[id] || 0) >= 2 ? 0.25 : 1); }); return p; }
+      for (var k = 0; k < CM_N; k++) {
+        var ex; try { ex = GEN.tirer(n, undefined, { theme: st.th, poids: poids(), eviter: vus }); } catch (e) { toast("Exercice indisponible"); continue; }
+        vus[ex.q] = 1; tires[ex.type] = (tires[ex.type] || 0) + 1;
+        var res = await poser(ex, k, sc); if (res.stop) return;
+        if (res.ok) sc++; else rates[ex.nomType] = 1;
+        var s = stats[ex.type] || [0, 0]; s[1]++; if (res.ok) s[0]++; stats[ex.type] = s; LS.set("nexus_calc_stats", stats);
+      }
+      var best = LS.get("nexus_calc_best", {}), key = "n" + n, old = best[key], rec = old == null || sc > old; if (rec) { best[key] = sc; LS.set("nexus_calc_best", best); }
+      if (sc >= 7) { Aud.play("win"); confetti(); } Prof.addXp(sc * 5); Prof.save();
+      var aRevoir = Object.keys(rates);
+      show('<h2 class="center">🧮 Calcul mental — résultat</h2><div class="panel center"><div class="big">' + sc + " / " + CM_N + '</div><p class="gold">' + (rec ? "Nouveau record à ce niveau !" : "Record à ce niveau : " + old + " / " + CM_N) + '</p><p class="mut">+' + sc * 5 + " XP</p>" +
+        (aRevoir.length ? '<p class="mut" style="font-size:.85rem">À retravailler : ' + esc(aRevoir.join(", ")) + ". Ces exercices reviendront plus souvent.</p>" : "") +
+        '</div><div class="center" style="margin-top:10px"><button class="ghost" id="cmenu">Menu</button> <button id="cagain" class="big" style="padding:10px 30px">Rejouer</button></div>');
+      $("#cmenu").onclick = function () { Voice.flush(); Cine.set("menu"); screenMenu(); }; $("#cagain").onclick = function () { Voice.flush(); r(); };
     }
     r();
   }
