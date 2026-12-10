@@ -1019,7 +1019,7 @@
     }
     var ph = spec.ph, q = joindre(ph.v), qc = joindre(ph.c);
     q = q.charAt(0).toUpperCase() + q.slice(1); qc = qc.charAt(0).toUpperCase() + qc.slice(1);
-    return { q: q, qChiffres: qc, voix: ph.v.filter(function (s) { return /[A-Za-zÀ-ÿ]/.test(s); }), reponse: fmtVal(spec, bon), valeur: bon, kind: spec.k || "num", irr: !!spec.irr, fmt: spec.fmt || "",
+    return { q: q, qChiffres: qc.replace(/^Combien font (?=.*= \?$)/, ""), voix: ph.v.filter(function (s) { return /[A-Za-zÀ-ÿ]/.test(s); }), reponse: fmtVal(spec, bon), valeur: bon, kind: spec.k || "num", irr: !!spec.irr, fmt: spec.fmt || "",
       accepte: formes(spec, bon), o: [fmtVal(spec, bon), opts[0].r, opts[1].r], erreurs: erreurs, indices: spec.ind, methode: spec.met, unite: spec.unite || "",
       n: n, type: type.id, modele: type.modele, theme: type.theme, nomType: type.nom, d: spec.d };
   }

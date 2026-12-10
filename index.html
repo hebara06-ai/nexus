@@ -603,6 +603,8 @@ html.lite #hades .dsw,html.lite #hades .hp-fig .dimg img{animation:none!importan
 html.lite #hades .hp-emb{display:none}
 #hades{perspective:none}
 body.inroom #hades{width:min(28vh,46vw);right:0;bottom:clamp(64px,9vh,110px)}
+/* Calcul mental : Hadès en petit dans le coin, il ne cache ni la correction ni les boutons */
+body.calcul #hades{width:min(13vh,22vw);left:0;right:auto;top:0;bottom:auto}
 /* Plein écran : éclairs discrets, pas de voile blanc */
 #devil.full .rift path.zap{stroke:#ffb0a0;stroke-width:.25}
 html.lite #devil .rift path{animation:none;stroke-dashoffset:0}
@@ -731,21 +733,21 @@ html.petit #devil .dv-bg{filter:brightness(1.25) saturate(.8)}
   window.addEventListener("error", function (e) { if (!e || (!e.message && !e.error)) return; rec((e.message || e.error) + " @ " + (e.filename || "") + ":" + (e.lineno || 0) + ":" + (e.colno || 0)); });
   window.addEventListener("unhandledrejection", function (e) { var r = e && e.reason; rec("Promesse rejetée : " + ((r && (r.stack || r.message)) || r)); });
 })();</script>
-<script src="lexicon.js?v=202612100659"></script>
-<script src="engine.js?v=202612100659"></script>
-<script src="reseau.js?v=202612100659"></script>
-<script src="contenu/vague1.js?v=202612100659"></script>
-<script src="contenu/vague2.js?v=202612100659"></script>
-<script src="contenu/vague3.js?v=202612100659"></script>
-<script src="contenu/vague4.js?v=202612100659"></script>
-<script src="contenu/vague5.js?v=202612100659"></script>
-<script src="contenu/vague6.js?v=202612100659"></script>
-<script src="contenu/vague7.js?v=202612100659"></script>
-<script src="contenu/vague8.js?v=202612100659"></script>
-<script src="contenu/vague9.js?v=202612100659"></script>
-<script src="contenu/vague0.js?v=202612100659"></script>
-<script src="contenu/vague10.js?v=202612100659"></script>
-<script src="generateurs.js?v=202612100659"></script>
-<script src="app.js?v=202612100659"></script>
+<script src="lexicon.js?v=202612100706"></script>
+<script src="engine.js?v=202612100706"></script>
+<script src="reseau.js?v=202612100706"></script>
+<script src="contenu/vague1.js?v=202612100706"></script>
+<script src="contenu/vague2.js?v=202612100706"></script>
+<script src="contenu/vague3.js?v=202612100706"></script>
+<script src="contenu/vague4.js?v=202612100706"></script>
+<script src="contenu/vague5.js?v=202612100706"></script>
+<script src="contenu/vague6.js?v=202612100706"></script>
+<script src="contenu/vague7.js?v=202612100706"></script>
+<script src="contenu/vague8.js?v=202612100706"></script>
+<script src="contenu/vague9.js?v=202612100706"></script>
+<script src="contenu/vague0.js?v=202612100706"></script>
+<script src="contenu/vague10.js?v=202612100706"></script>
+<script src="generateurs.js?v=202612100706"></script>
+<script src="app.js?v=202612100706"></script>
 </body>
 </html>

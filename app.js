@@ -4658,7 +4658,7 @@
   /* ================= ÉTAT ================= */
   var G = null, meta = null, ui = { pending: null, ticker: null, abort: false };
   var MODES = { solo: "Solo", famille: "Famille", competition: "Compétition", junior: "Junior" };
-  function show(html) { document.body.classList.remove("inroom"); APP.innerHTML = '<div class="fade">' + html + "</div>"; window.scrollTo(0, 0);  fitScreen(); }
+  function show(html) { document.body.classList.toggle("calcul", String(html).indexOf('id="cfb"') >= 0); /* calcul mental : Hadès en petit, en haut à gauche */ document.body.classList.remove("inroom"); APP.innerHTML = '<div class="fade">' + html + "</div>"; window.scrollTo(0, 0);  fitScreen(); }
   /* Les écrans hors partie s'agrandissent pour occuper la tablette (centrés verticalement par le CSS). */
   function fitScreen() {
     var f = APP.firstChild; if (!f || document.body.classList.contains("inroom") || f.querySelector(".intro")) { if (f && f.style) f.style.zoom = ""; return; }
