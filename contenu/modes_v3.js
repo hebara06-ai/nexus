@@ -293,6 +293,24 @@
   /* Angle sur une carte ordinaire (nord en haut), en degrés depuis le nord, dans le sens des aiguilles d'une montre. */
   function angle(a, b) { var A = VILLES[a], B = VILLES[b], dx = (B[1] - A[1]) * Math.cos((A[0] + B[0]) / 2 * Math.PI / 180), dy = B[0] - A[0]; return (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360; }
   function km(a, b) { var A = VILLES[a], B = VILLES[b], R = Math.PI / 180, h = Math.pow(Math.sin((B[0] - A[0]) * R / 2), 2) + Math.cos(A[0] * R) * Math.cos(B[0] * R) * Math.pow(Math.sin((B[1] - A[1]) * R / 2), 2); return 6371 * 2 * Math.asin(Math.sqrt(h)); }
+  /* Trajets fabriqués à partir des villes : chaque paire de villes une seule fois, en gardant seulement les directions nettes
+     (au moins dix degrés loin de la limite entre deux directions) et sans traverser le Pacifique, pour rester fidèle à une carte ordinaire. */
+  var FR = ["Paris", "Lille", "Toulouse", "Brest", "Strasbourg", "Nice", "Lyon", "Bordeaux", "Marseille"];
+  var EU = FR.concat(["Genève", "Bruxelles", "Londres", "Madrid", "Rome", "Berlin", "Lisbonne", "Athènes", "Moscou", "Oslo", "Stockholm", "Reykjavik", "Istanbul"]);
+  function trajetsAuto(deja) {
+    var noms = Object.keys(VILLES), r = [], vu = {};
+    deja.forEach(function (t) { vu[t.a + ">" + t.b] = vu[t.b + ">" + t.a] = 1; });
+    for (var i = 0; i < noms.length; i++) for (var j = i + 1; j < noms.length; j++) {
+      var a = noms[(i + j) % 2 ? i : j], b = noms[(i + j) % 2 ? j : i];
+      if (vu[a + ">" + b] || Math.abs(VILLES[a][1] - VILLES[b][1]) > 180) continue;
+      var g = ((angle(a, b) - 22.5) % 45 + 45) % 45; if (g < 10 || g > 35) continue;
+      var fa = FR.indexOf(a) >= 0, fb = FR.indexOf(b) >= 0, ea = EU.indexOf(a) >= 0, eb = EU.indexOf(b) >= 0;
+      var n = fa && fb ? (a === "Paris" || b === "Paris" ? 1 : 2) : (fa || fb) && ea && eb ? 3 : ea && eb ? 4 : ea || eb ? 5 : 6;
+      if (g < 14 || g > 31) n++; if (km(a, b) > 12000) n++;
+      r.push({ n: Math.min(8, n), a: a, b: b });
+    }
+    return r;
+  }
   function questionCarte(t) { return "Sur une carte, en partant de " + t.a + ", dans quelle direction se trouve " + t.b + " ?"; }
 
   /* ---------- Image mystère : niveau | emoji | bonne réponse | trois fausses. Emojis anciens, présents sur les vieilles tablettes. ---------- */
@@ -335,7 +353,49 @@
 7|🎐|Le carillon à vent|La lanterne, Le cerf-volant, L'éventail
 7|🎍|La décoration de bambou du Nouvel An japonais|Le bouquet de mariée, Le sapin de Noël, La couronne de l'Avent
 8|🎑|La fête japonaise de la contemplation de la Lune|La fête des lanternes chinoise, La fête des cerisiers en fleurs, Le Nouvel An vietnamien
-8|🗾|La carte du Japon|La carte de l'Italie, La carte du Chili, La carte de la Nouvelle-Zélande`;
+8|🗾|La carte du Japon|La carte de l'Italie, La carte du Chili, La carte de la Nouvelle-Zélande
+1|🐶|Le chien|Le loup, Le renard, L'ours
+1|🐱|Le chat|Le tigre, Le lion, Le lapin
+1|🐷|Le cochon|Le mouton, La vache, Le sanglier
+1|🍓|La fraise|La framboise, La cerise, La tomate
+1|🍌|La banane|Le citron, La courgette, Le maïs
+1|🚗|La voiture|Le camion, Le bus, Le tracteur
+1|🐰|Le lapin|Le hamster, La souris, L'écureuil
+2|🐞|La coccinelle|L'araignée, La fourmi, La punaise
+2|🐬|Le dauphin|Le requin, La baleine, Le phoque
+2|🐍|Le serpent|Le ver de terre, Le lézard, L'anguille
+2|🍇|Le raisin|Les myrtilles, Les cerises, Les olives
+2|🌻|Le tournesol|La marguerite, La rose, La tulipe
+2|🚲|Le vélo|La moto, La trottinette, Le skateboard
+2|🎈|Le ballon de baudruche|La bulle de savon, Le cerf-volant, La montgolfière
+3|🐯|Le tigre|Le lion, Le léopard, Le lynx
+3|🐒|Le singe|L'ours, Le paresseux, Le raton laveur
+3|🍋|Le citron|Le pamplemousse, L'orange, La mangue
+3|🎸|La guitare|Le violon, La harpe, Le piano
+3|🚁|L'hélicoptère|L'avion, Le drone, Le planeur
+3|🌽|Le maïs|Le blé, Le riz, L'avoine
+3|🎹|Le clavier de piano|La harpe, La batterie, Le xylophone
+4|🐗|Le sanglier|Le cochon, L'ours, Le blaireau
+4|🐩|Le caniche|Le mouton, Le chihuahua, Le berger allemand
+4|🐉|Le dragon|Le dinosaure, Le crocodile, Le serpent de mer
+4|🎷|Le saxophone|La trompette, La clarinette, Le trombone
+4|🚜|Le tracteur|Le bulldozer, Le camion, La moissonneuse
+4|🍣|Les sushis|Les raviolis, Les crêpes, Les nems
+4|🐚|Le coquillage|L'oursin, Le corail, L'étoile de mer
+5|🌰|La châtaigne|La noisette, La noix, Le gland
+5|🍜|Le bol de nouilles|La soupe de légumes, Le riz cantonais, Le bol de céréales
+5|🎰|La machine à sous|Le distributeur de billets, Le juke-box, Le flipper
+6|🗿|La statue de l'île de Pâques|Le totem amérindien, Le sphinx de Gizeh, Le menhir
+6|🍙|La boule de riz japonaise|Le gâteau de riz, Le sandwich, La crêpe
+6|🍱|La boîte à repas japonaise|La boîte de chocolats, La trousse, Le plateau de fromages
+6|🏯|Le château japonais|Le château fort européen, Le temple grec, La mosquée
+7|⛩|Le portail d'un sanctuaire japonais|L'arc de triomphe, La porte de Brandebourg, La porte d'une ville romaine
+7|🀄|Une pièce du jeu de mah-jong|Une carte à jouer, Un domino, Un timbre chinois
+8|🎏|Les carpes en tissu de la fête des enfants au Japon|Les lanternes de la fête de la mi-automne, Les drapeaux de prière tibétains, Les cerfs-volants du Nouvel An
+8|🎎|Les poupées de la fête des filles au Japon|Les poupées russes, Les marionnettes du théâtre bunraku, Les figurines de la crèche
+8|🍡|Les brochettes de boulettes de riz japonaises|Les brochettes de fruits, Les bonbons à la menthe, Les perles de tapioca
+8|🎋|L'arbre à vœux de la fête des étoiles au Japon|Le sapin de Noël, Le mât de cocagne, La couronne de l'Avent
+8|🍢|La brochette d'oden japonaise|La brochette de bonbons, Le kebab, Les boulettes de viande`;
 
   /* ---------- Son mystère : mélodies du domaine public. niveau | titre | battements par minute | notes (nom:durée en temps). ---------- */
   var MELODIES = `
@@ -357,7 +417,37 @@
 6|Le Beau Danube bleu, de Strauss|150|D4 D4 F#4 A4:2 A5:.5 A5:1.5 F#5:.5 F#5:1.5 D4 D4 F#4 A4:2 A5:.5 A5:1.5 G5:.5 G5:1.5
 7|Dans l'antre du roi de la montagne, de Grieg|130|B3:.5 C#4:.5 D4:.5 E4:.5 F#4:.5 D4:.5 F#4 F4:.5 C#4:.5 F4 E4:.5 C4:.5 E4
 7|L'amour est un oiseau rebelle, dans Carmen de Bizet|90|D5:1.5 C#5:.5 C5 C5 B4:.67 A#4:.67 A4:.66 G#4:1.5 G4:.5 G4 F4
-8|Le Printemps, de Vivaldi|110|E5 G#5 G#5 G#5 F#5:.5 E5:.5 B5:2.5 B5:.5 A5:.5 G#5 G#5 G#5 F#5:.5 E5:.5 B5:2.5`;
+8|Le Printemps, de Vivaldi|110|E5 G#5 G#5 G#5 F#5:.5 E5:.5 B5:2.5 B5:.5 A5:.5 G#5 G#5 G#5 F#5:.5 E5:.5 B5:2.5
+1|Alouette, gentille alouette|120|C4:.75 D4:.25 E4 E4 D4:.75 C4:.25 D4:.5 E4:.5 C4 G3 C4:.75 D4:.25 E4 E4 D4:.75 C4:.25 D4:.5 E4:.5 C4:2
+1|Marie avait un petit agneau|120|E4 D4 C4 D4 E4 E4 E4:2 D4 D4 D4:2 E4 G4 G4:2
+1|Dans la ferme de Mathurin|130|G4 G4 G4 D4 E4 E4 D4:2 B4 B4 A4 A4 G4:3
+1|Le pont de Londres s'est effondré|120|G4:1.5 A4:.5 G4 F4 E4 F4 G4:2 D4 E4 F4:2 E4 F4 G4:2
+2|Rame, rame, rame doucement|110|C4:1.5 C4:1.5 C4 D4:.5 E4:1.5 E4 D4:.5 E4 F4:.5 G4:3
+2|Nous vous souhaitons un joyeux Noël|130|D4 G4 G4:.5 A4:.5 G4:.5 F#4:.5 E4 E4 E4 A4 A4:.5 B4:.5 A4:.5 G4:.5 F#4 D4:2
+2|Ce n'est qu'un au revoir|90|C4 F4:1.5 F4:.5 F4 A4 G4:1.5 F4:.5 G4 A4 F4:1.5 F4:.5 A4 C5 D5:3
+3|Yankee Doodle|130|C4 C4 D4 E4 C4 E4 D4 G3 C4 C4 D4 E4 C4:2 B3:2
+3|Oh ! Susanna|120|C4:.5 D4:.5 E4 G4 G4:1.5 A4:.5 G4 E4 C4:1.5 D4:.5 E4 E4 D4 C4 D4:3
+3|Oh ! ma chérie Clémentine|110|C4:.75 C4:.25 C4 G3 E4:.75 E4:.25 E4 C4 C4:.75 E4:.25 G4:1.5 G4:.5 F4 E4 D4:3
+3|God Save the King, l'hymne britannique|90|G4 G4 A4 F#4:1.5 G4:.5 A4 B4 B4 C5 B4:1.5 A4:.5 G4 A4 G4 F#4 G4:3
+3|When the Saints Go Marching In|140|C4 E4 F4 G4:4 C4 E4 F4 G4:4 C4 E4 F4 G4:2 E4:2 C4:2 E4:2 D4:4
+4|Greensleeves|110|A4 C5:2 D5 E5:1.5 F5:.5 E5 D5:2 B4 G4:1.5 A4:.5 B4 C5:2 A4 A4:1.5 G#4:.5 A4 B4:2 G#4 E4:2
+4|Amazing Grace|80|C4 F4:2 A4:.5 F4:.5 A4:2 G4 F4:2 D4 C4:2 C4 F4:2 A4:.5 F4:.5 A4:2 G4 C5:3
+4|L'ouverture de Guillaume Tell, de Rossini|140|E4:.25 E4:.25 E4:.5 E4:.25 E4:.25 E4:.5 E4:.25 E4:.25 A4:.5 B4:.5 C#5:1 E4:.25 E4:.25 E4:.5 E4:.25 E4:.25 E4:.5 E4:.25 E4:.25 A4:.5 B4:.5 C#5:1
+5|Korobeïniki, chanson populaire russe|140|E5 B4:.5 C5:.5 D5 C5:.5 B4:.5 A4 A4:.5 C5:.5 E5 D5:.5 C5:.5 B4:1.5 C5:.5 D5 E5 C5 A4 A4:2
+5|Le Canon de Pachelbel|70|F#5:2 E5:2 D5:2 C#5:2 B4:2 A4:2 B4:2 C#5:2
+5|Une petite musique de nuit, de Mozart|120|G4:1.5 D4:.5 G4:1.5 D4:.5 G4:.5 D4:.5 G4:.5 B4:.5 D5:2
+5|La Toccata et fugue en ré mineur, de Bach|80|A5:.25 G5:.25 A5:2 G5:.25 F5:.25 E5:.25 D5:.25 C#5 D5:3
+5|L'Alléluia du Messie, de Haendel|100|D5 A4:.75 B4:.25 A4:2 D5 A4:.75 B4:.25 A4:2
+6|Le Matin, de Peer Gynt, de Grieg|100|G5 E5 D5 C5 D5 E5 G5 E5 D5 C5 D5:.5 E5:.5 D5:.5 E5:.5 G5 E5 G5 A5 E5 A5 G5 E5 D5 C5:3
+6|La Quarantième Symphonie de Mozart|120|D#5:.5 D5:.5 D5 D#5:.5 D5:.5 D5 D#5:.5 D5:.5 D5 A#5:2
+6|La Symphonie du Nouveau Monde, de Dvořák|60|E4:1.5 G4:.5 G4:2 E4:1.5 D4:.5 C4:2 D4 E4 G4 E4 D4:3
+6|La Marche funèbre de Chopin|60|C4 C4:.75 C4:.25 C4 D#4:.75 D4:.25 D4:.75 C4:.25 C4:.75 B3:.25 C4:2
+6|La donna è mobile, dans Rigoletto de Verdi|130|E4:.5 E4:.5 E4:.5 G4 F4:.5 D4:1.5 D4:.5 D4:.5 D4:.5 F4 E4:.5 C4:1.5
+6|Sakura, chanson populaire japonaise|80|A4 A4 B4:2 A4 A4 B4:2 A4 B4 C5 B4 A4 B4:.5 A4:.5 F4:2
+7|Jésus que ma joie demeure, de Bach|100|G4:.33 A4:.33 B4:.34 D5:.33 C5:.33 C5:.34 E5:.33 D5:.33 D5:.34 G5:.33 F#5:.33 G5:.34 D5:.33 B4:.33 G4:.34
+7|La Première Gymnopédie, d'Érik Satie|60|F#5 A5 G5 F#5 C#5 B4 C#5 D5 A4:3
+8|Le Vol du bourdon, de Rimski-Korsakov|160|E5:.25 D#5:.25 D5:.25 C#5:.25 D5:.25 C#5:.25 C5:.25 B4:.25 C5:.25 C#5:.25 D5:.25 D#5:.25 E5:.25 D#5:.25 D5:.25 C#5:.25
+8|La Promenade des Tableaux d'une exposition, de Moussorgski|100|G4 F4 A#4 C5:.5 F5:.5 D5 C5:.5 F5:.5 D5 A#4 C5 G4 F4:2`;
   var NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   function hz(n) { var m = /^([A-G])(#?)(\d)$/.exec(n); return 440 * Math.pow(2, (NOTE[m[1]] + (m[2] ? 1 : 0) + 12 * (+m[3] + 1) - 69) / 12); }
   function notes(t) { return t.split(" ").map(function (x) { var k = x.split(":"); return { f: hz(k[0]), d: +(k[1] || 1) }; }); }
@@ -390,7 +480,7 @@
 
   var D = {
     drapeaux: lignes(DRAPEAUX).map(function (c) { return { n: +c[0], o: c[1], s: c[2] }; }).concat(lignes(MONDE).map(function (c) { return { n: +c[0], o: c[2], s: "img:" + c[1] }; })),
-    trajets: lignes(TRAJETS).map(function (c) { return { n: +c[0], a: c[1], b: c[2] }; }),
+    trajets: (function () { var T = lignes(TRAJETS).map(function (c) { return { n: +c[0], a: c[1], b: c[2] }; }); return T.concat(trajetsAuto(T)); })(),
     images: lignes(IMAGES).map(function (c) { return { n: +c[0], e: c[1], o: [c[2]].concat(c[3].split(", ")) }; }),
     melodies: lignes(MELODIES).map(function (c) { return { n: +c[0], t: c[1], bpm: +c[2], notes: c[3] }; })
   };
