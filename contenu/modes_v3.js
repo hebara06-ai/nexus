@@ -52,7 +52,167 @@
 8|Le Bénin|laterale:vert,jaune,rouge,0.4
 8|Madagascar|laterale:blanc,rouge,vert,0.333`;
   var COUL = { bleu: "#0055A4", blanc: "#FFFFFF", rouge: "#D52B1E", vert: "#009246", noir: "#000000", jaune: "#FCD116", or: "#FFCE00", orange: "#FF8200", carmin: "#9E3039", vertfonce: "#006A4E", bleuciel: "#4AADD6" };
+  /* Tous les autres pays du monde : niveau | code | pays. Images libres « flag-icons » (licence MIT), dans le dossier drapeaux/. */
+  var MONDE = `
+1|us|Les États-Unis
+1|gb|Le Royaume-Uni
+1|ca|Le Canada
+1|es|L'Espagne
+1|br|Le Brésil
+2|cn|La Chine
+2|pt|Le Portugal
+2|gr|La Grèce
+2|ma|Le Maroc
+2|dz|L'Algérie
+2|tn|La Tunisie
+2|mx|Le Mexique
+2|ar|L'Argentine
+2|in|L'Inde
+2|tr|La Turquie
+2|kr|La Corée du Sud
+2|au|L'Australie
+3|sn|Le Sénégal
+3|eg|L'Égypte
+3|ly|La Libye
+3|za|L'Afrique du Sud
+3|cm|Le Cameroun
+3|il|Israël
+3|sa|L'Arabie saoudite
+3|cl|Le Chili
+3|cu|Cuba
+3|jm|La Jamaïque
+3|nz|La Nouvelle-Zélande
+3|cz|La Tchéquie
+3|hr|La Croatie
+3|lu|Le Luxembourg
+3|mc|Monaco
+3|va|Le Vatican
+3|vn|Le Viêt Nam
+4|ht|Haïti
+4|lb|Le Liban
+4|sy|La Syrie
+4|iq|L'Irak
+4|ir|L'Iran
+4|ps|La Palestine
+4|jo|La Jordanie
+4|ae|Les Émirats arabes unis
+4|qa|Le Qatar
+4|pk|Le Pakistan
+4|af|L'Afghanistan
+4|id|L'Indonésie
+4|ph|Les Philippines
+4|my|La Malaisie
+4|sg|Singapour
+4|kp|La Corée du Nord
+4|gh|Le Ghana
+4|ke|Le Kenya
+4|et|L'Éthiopie
+4|cd|La République démocratique du Congo
+4|cg|Le Congo
+4|bf|Le Burkina Faso
+4|ne|Le Niger
+4|td|Le Tchad
+4|mr|La Mauritanie
+4|tg|Le Togo
+4|ve|Le Venezuela
+4|uy|L'Uruguay
+4|bo|La Bolivie
+4|ec|L'Équateur
+4|py|Le Paraguay
+4|al|L'Albanie
+4|rs|La Serbie
+4|sk|La Slovaquie
+4|si|La Slovénie
+4|ba|La Bosnie-Herzégovine
+4|cy|Chypre
+4|mt|Malte
+4|ad|Andorre
+4|sm|Saint-Marin
+4|li|Le Liechtenstein
+5|np|Le Népal
+5|lk|Le Sri Lanka
+5|mm|Le Myanmar
+5|kh|Le Cambodge
+5|la|Le Laos
+5|mn|La Mongolie
+5|kz|Le Kazakhstan
+5|uz|L'Ouzbékistan
+5|ge|La Géorgie
+5|az|L'Azerbaïdjan
+5|by|La Biélorussie
+5|md|La Moldavie
+5|mk|La Macédoine du Nord
+5|me|Le Monténégro
+5|kw|Le Koweït
+5|bh|Bahreïn
+5|om|Oman
+5|tz|La Tanzanie
+5|ug|L'Ouganda
+5|rw|Le Rwanda
+5|bi|Le Burundi
+5|ao|L'Angola
+5|mz|Le Mozambique
+5|zm|La Zambie
+5|zw|Le Zimbabwe
+5|na|La Namibie
+5|bw|Le Botswana
+5|so|La Somalie
+5|sd|Le Soudan
+5|ss|Le Soudan du Sud
+5|cf|La République centrafricaine
+5|gw|La Guinée-Bissau
+5|gm|La Gambie
+5|lr|Le Liberia
+5|cv|Le Cap-Vert
+5|pa|Le Panama
+5|cr|Le Costa Rica
+5|gt|Le Guatemala
+5|hn|Le Honduras
+5|sv|Le Salvador
+5|ni|Le Nicaragua
+5|do|La République dominicaine
+6|bs|Les Bahamas
+6|bb|La Barbade
+6|tt|Trinité-et-Tobago
+6|gy|Le Guyana
+6|sr|Le Suriname
+6|bz|Le Belize
+6|dj|Djibouti
+6|er|L'Érythrée
+6|gq|La Guinée équatoriale
+6|km|Les Comores
+6|sc|Les Seychelles
+6|mw|Le Malawi
+6|ls|Le Lesotho
+6|sz|L'Eswatini
+6|tj|Le Tadjikistan
+6|kg|Le Kirghizistan
+6|tm|Le Turkménistan
+6|bt|Le Bhoutan
+6|mv|Les Maldives
+6|bn|Brunei
+6|tl|Le Timor oriental
+6|pg|La Papouasie-Nouvelle-Guinée
+6|fj|Les Fidji
+7|ws|Les Samoa
+7|to|Les Tonga
+7|vu|Le Vanuatu
+7|sb|Les Îles Salomon
+7|ki|Les Kiribati
+7|tv|Les Tuvalu
+7|nr|Nauru
+7|mh|Les Îles Marshall
+7|fm|Les États fédérés de Micronésie
+7|st|Sao Tomé-et-Principe
+7|ag|Antigua-et-Barbuda
+7|dm|La Dominique
+7|gd|La Grenade
+8|kn|Saint-Christophe-et-Niévès
+8|lc|Sainte-Lucie
+8|vc|Saint-Vincent-et-les-Grenadines
+`;
   function svgDrapeau(spec) {
+    if (spec.indexOf("img:") === 0) return '<img src="drapeaux/' + spec.slice(4) + '.svg" alt="" draggable="false" style="width:200px;height:150px;border:1px solid #555;border-radius:3px;display:block;margin:8px auto;background:#fff">';
     var p = spec.split(":"), t = p[0], c = p[1].split(","), W = 300, H = 200, r = [];
     function rect(x, y, w, h, k) { r.push('<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + COUL[k] + '"/>'); }
     if (t === "v" || t === "h") {
@@ -229,7 +389,7 @@
   function phrasesEnquete() { var t = []; TRAITS.forEach(function (x) { t.push(x.oui, x.non); }); MANTEAUX.forEach(function (m) { t.push("Le manteau du coupable est " + m.c + ".", "Le manteau du coupable n'est pas " + m.c + "."); }); return t; }
 
   var D = {
-    drapeaux: lignes(DRAPEAUX).map(function (c) { return { n: +c[0], o: c[1], s: c[2] }; }),
+    drapeaux: lignes(DRAPEAUX).map(function (c) { return { n: +c[0], o: c[1], s: c[2] }; }).concat(lignes(MONDE).map(function (c) { return { n: +c[0], o: c[2], s: "img:" + c[1] }; })),
     trajets: lignes(TRAJETS).map(function (c) { return { n: +c[0], a: c[1], b: c[2] }; }),
     images: lignes(IMAGES).map(function (c) { return { n: +c[0], e: c[1], o: [c[2]].concat(c[3].split(", ")) }; }),
     melodies: lignes(MELODIES).map(function (c) { return { n: +c[0], t: c[1], bpm: +c[2], notes: c[3] }; })
