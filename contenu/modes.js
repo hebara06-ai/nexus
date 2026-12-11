@@ -240,8 +240,13 @@
   /* Choisit k éléments proches du niveau, en évitant ceux vus récemment (gardés dans nexus_modes_vus). */
   function tirer(A, cle, L, n, k) {
     var tous = A.LS.get("nexus_modes_vus", {}); if (!tous || typeof tous !== "object") tous = {};
-    var vus = tous[cle] || [], l = mel(L.map(function (x, i) { return i; })).sort(function (a, b) { return score(a) - score(b); });
-    function score(i) { var d = Math.abs(L[i].n - n), v = vus.indexOf(i); return (L[i].n > n + 1 ? d * 2 : d) + (v >= 0 ? 2 + 3 * (v + 1) / vus.length : 0); }
+    /* Le niveau choisi d'abord. Quand tout y a déjà été vu, on élargit aux niveaux voisins, jamais à plus de deux niveaux d'écart.
+       Ce qui n'a pas encore été vu passe avant, puis ce qui a été vu il y a le plus longtemps. */
+    var vus = tous[cle] || [], w = 0, ok = function (i) { return Math.abs(L[i].n - n) <= w; }, tout = L.map(function (x, i) { return i; }), pool;
+    while (true) { pool = tout.filter(ok); var neufs = pool.filter(function (i) { return vus.indexOf(i) < 0; }).length; if (w >= 7 || pool.length >= k && (neufs >= k || w >= 2)) break; w++; }
+    if (pool.length < k) pool = tout;
+    var l = mel(pool).sort(function (a, b) { return score(a) - score(b); });
+    function score(i) { var v = vus.indexOf(i); return (v >= 0 ? 1 + (v + 1) / vus.length : 0) + Math.abs(L[i].n - n) * 0.3; }
     var r = l.slice(0, k); tous[cle] = vus.filter(function (i) { return r.indexOf(i) < 0; }).concat(r).slice(-Math.floor(L.length * 0.7)); A.LS.set("nexus_modes_vus", tous);
     return mel(r.map(function (i) { return L[i]; }));
   }
