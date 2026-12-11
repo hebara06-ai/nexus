@@ -267,7 +267,7 @@
     function accueil() {
       session++; A.Voice.flush();
       A.show('<h2 class="center">🎲 Autres modes</h2><div class="panel center"><h3>Niveau</h3>' + (A.isPetit() ? '<p class="mut">Mode petit enfant : niveau 1 (Enfant).</p>' : A.quizNivHtml(st.n)) +
-        '<h3>Choisissez un mode</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:7px">' + MODES.map(function (m) { var b = record(m.id); return '<div class="card" data-mode="' + m.id + '" role="button" tabindex="0" style="padding:9px 6px;text-align:center;cursor:pointer"><b>' + m.ic + " " + esc(m.nom) + '</b><br><span class="mut" style="font-size:.78rem">' + esc(m.d) + "</span>" + (b != null ? '<br><span class="gold" style="font-size:.78rem">Record : ' + b + "</span>" : "") + "</div>"; }).join("") +
+        '<h3>Choisissez un mode</h3><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:7px">' + tousModes().map(function (m) { var b = record(m.id); return '<div class="card" data-mode="' + m.id + '" role="button" tabindex="0" style="padding:9px 6px;text-align:center;cursor:pointer"><b>' + m.ic + " " + esc(m.nom) + '</b><br><span class="mut" style="font-size:.78rem">' + esc(m.d) + "</span>" + (b != null ? '<br><span class="gold" style="font-size:.78rem">Record : ' + b + "</span>" : "") + "</div>"; }).join("") +
         '</div></div><div class="center" style="margin-top:10px"><button class="ghost" id="back">Retour</button></div>');
       document.querySelectorAll("[data-qn]").forEach(function (e) { e.onclick = function () { st.n = +e.dataset.qn; A.LS.set("nexus_modes_cfg", st); accueil(); }; });
       document.querySelectorAll("[data-mode]").forEach(function (e) { e.onclick = function () { jouer(e.dataset.mode); }; e.onkeydown = function (k) { if (k.key === "Enter" || k.key === " ") { k.preventDefault(); jouer(e.dataset.mode); } }; });
@@ -291,6 +291,7 @@
     function melange(o) { return mel(o.map(function (t, i) { return { t: t, i: i }; })); }
 
     function jouer(id) {
+      if (window.NXModes.v3 && !MODES.some(function (x) { return x.id === id; })) { var s3 = ++session; A.Aud.init(); A.Voice.flush(); A.Cine.set("menu"); return window.NXModes.v3.jouer(id, { A: A, $: $, s: s3, n: niv(), session: function () { return session; }, cadre: cadre, pil: pil, txt: txt, choix: choix, bloquer: bloquer, verdict: verdict, suite: suite, melange: melange, bilan: bilan, tirer: tirer, accueil: accueil, rejouer: jouer }); }
       var m = MODES.filter(function (x) { return x.id === id; })[0], s = ++session, n = niv(), k = 0, pts = 0, max = N, pile = null;
       A.Aud.init(); A.Voice.flush(); A.Cine.set("menu");
       if (id === "survie") return survie(m, s, n); if (id === "clm") return clm(m, s, n);
@@ -385,6 +386,8 @@
     accueil();
   }
   /* Textes lus par Denise, pour fabriquer_quiz_voix.js. */
-  function textes() { var t = PHRASES.slice(); D.qui.forEach(function (e) { t = t.concat(e.ind); }); D.devin.forEach(function (e) { t.push(e.q); }); D.listes.forEach(function (e) { t.push(e.q); }); return t; }
+  /* Modes de modes_v3.js ajoutés à la suite, s'il est chargé. */
+  function tousModes() { var v = window.NXModes && window.NXModes.v3; return v ? MODES.concat(v.modes) : MODES; }
+  function textes() { var t = PHRASES.slice(); if (window.NXModes.v3) t = t.concat(window.NXModes.v3.textes()); D.qui.forEach(function (e) { t = t.concat(e.ind); }); D.devin.forEach(function (e) { t.push(e.q); }); D.listes.forEach(function (e) { t.push(e.q); }); return t; }
   window.NXModes = { ouvrir: ouvrir, donnees: D, modes: MODES, textes: textes, quatreDates: quatreDates };
 })();
