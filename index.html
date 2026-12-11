@@ -71,8 +71,9 @@ input[type=text]:focus{border-color:var(--gold2);box-shadow:0 0 0 3px rgba(200,1
 .chips span{display:inline-block;margin:3px 4px 0 0;padding:4px 11px;border:1px solid var(--gold);border-radius:99px;cursor:pointer;font-size:.88rem;background:rgba(200,16,46,.12)}
 #mic{min-width:84px;position:relative}#mic.rec{background:linear-gradient(180deg,#ff8d7f,var(--bad));color:#fff;animation:pulse 1s infinite}
 .env{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:9px;margin-top:10px}
-.envl{padding:20px 4px;text-align:center;overflow-wrap:break-word;word-wrap:break-word;overflow:hidden;min-width:0;border-radius:5px;font:700 1.05rem Cinzel,Georgia,serif;cursor:pointer;color:#10131f;border:1px solid rgba(255,255,255,.55);box-shadow:0 6px 16px rgba(0,0,0,.45);position:relative;animation:drop .6s both}.envl:before{content:"";position:absolute;left:0;right:0;top:0;height:46%;background:linear-gradient(160deg,rgba(255,255,255,.4),transparent);clip-path:polygon(0 0,100% 0,50% 100%)}
+.envl{padding:20px 8px;text-align:center;overflow-wrap:break-word;word-wrap:break-word;overflow:hidden;min-width:0;border-radius:5px;font:700 1.05rem Cinzel,Georgia,serif;cursor:pointer;color:#10131f;border:1px solid rgba(255,255,255,.55);box-shadow:0 6px 16px rgba(0,0,0,.45);position:relative;animation:drop .6s both}.envl:before{content:"";position:absolute;left:0;right:0;top:0;height:46%;background:linear-gradient(160deg,rgba(255,255,255,.4),transparent);clip-path:polygon(0 0,100% 0,50% 100%)}
 .envl:active{transform:scale(.94)}
+.envl .envt{display:inline-block;white-space:nowrap;position:relative;z-index:1;letter-spacing:.02em}
 .rv{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:7px;margin-top:8px}
 .rv div{padding:8px;border-radius:10px;border:1px solid var(--line);text-align:center;animation:flip .55s both;background:rgba(22,3,8,.9);min-width:0}.rv .ok{border-color:var(--ok);background:rgba(63,212,155,.22);box-shadow:0 0 18px rgba(63,212,155,.5)}.rv b{display:block;font-size:1.02rem;overflow-wrap:anywhere}.rv small{color:var(--mut)}
 div.big{font:700 clamp(26px,8vw,60px) Cinzel,Georgia,serif;letter-spacing:.14em;color:var(--gold2);text-shadow:0 0 28px rgba(200,16,46,.7);animation:pop .8s;overflow-wrap:anywhere}
@@ -749,25 +750,25 @@ html.petit #devil .dv-bg{filter:brightness(1.25) saturate(.8)}
   window.addEventListener("error", function (e) { if (!e || (!e.message && !e.error)) return; rec((e.message || e.error) + " @ " + (e.filename || "") + ":" + (e.lineno || 0) + ":" + (e.colno || 0)); });
   window.addEventListener("unhandledrejection", function (e) { var r = e && e.reason; rec("Promesse rejetée : " + ((r && (r.stack || r.message)) || r)); });
 })();</script>
-<script src="lexicon.js?v=202612112009"></script>
-<script src="engine.js?v=202612112009"></script>
-<script src="reseau.js?v=202612112009"></script>
-<script src="contenu/vague1.js?v=202612112009"></script>
-<script src="contenu/vague2.js?v=202612112009"></script>
-<script src="contenu/vague3.js?v=202612112009"></script>
-<script src="contenu/vague4.js?v=202612112009"></script>
-<script src="contenu/vague5.js?v=202612112009"></script>
-<script src="contenu/vague6.js?v=202612112009"></script>
-<script src="contenu/vague7.js?v=202612112009"></script>
-<script src="contenu/vague8.js?v=202612112009"></script>
-<script src="contenu/vague9.js?v=202612112009"></script>
-<script src="contenu/vague0.js?v=202612112009"></script>
-<script src="contenu/vague10.js?v=202612112009"></script>
-<script src="contenu/vague11.js?v=202612112009"></script>
-<script src="contenu/vague12.js?v=202612112009"></script>
-<script src="contenu/modes.js?v=202612112009"></script>
-<script src="contenu/modes_v3.js?v=202612112009"></script>
-<script src="generateurs.js?v=202612112009"></script>
-<script src="app.js?v=202612112009"></script>
+<script src="lexicon.js?v=202612112023"></script>
+<script src="engine.js?v=202612112023"></script>
+<script src="reseau.js?v=202612112023"></script>
+<script src="contenu/vague1.js?v=202612112023"></script>
+<script src="contenu/vague2.js?v=202612112023"></script>
+<script src="contenu/vague3.js?v=202612112023"></script>
+<script src="contenu/vague4.js?v=202612112023"></script>
+<script src="contenu/vague5.js?v=202612112023"></script>
+<script src="contenu/vague6.js?v=202612112023"></script>
+<script src="contenu/vague7.js?v=202612112023"></script>
+<script src="contenu/vague8.js?v=202612112023"></script>
+<script src="contenu/vague9.js?v=202612112023"></script>
+<script src="contenu/vague0.js?v=202612112023"></script>
+<script src="contenu/vague10.js?v=202612112023"></script>
+<script src="contenu/vague11.js?v=202612112023"></script>
+<script src="contenu/vague12.js?v=202612112023"></script>
+<script src="contenu/modes.js?v=202612112023"></script>
+<script src="contenu/modes_v3.js?v=202612112023"></script>
+<script src="generateurs.js?v=202612112023"></script>
+<script src="app.js?v=202612112023"></script>
 </body>
 </html>

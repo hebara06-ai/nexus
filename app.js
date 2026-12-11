@@ -5302,6 +5302,18 @@
     /* attend au moins le temps de l'animation, ou la fin si l'on passe */
     attendre: async function (ms) { var f = Date.now() + ms; while (Date.now() < f && !this.passe && !ui.abort) await sleep(200); }
   };
+  /* Mots de l'enveloppe : on réduit la taille jusqu'à ce que le mot entier tienne, centré, avec une marge de chaque côté (téléphone, tablette, PC). */
+  function ajusterEnv() {
+    document.querySelectorAll(".envl .envt").forEach(function (t) {
+      var c = t.parentNode, place = c.clientWidth - 16, mot = t.dataset.t || (t.dataset.t = t.textContent), f = 17; if (place <= 0) return;
+      function reduire(min) { f = 17; t.style.fontSize = f + "px"; while (t.offsetWidth > place && f > min) { f -= 0.5; t.style.fontSize = f + "px"; } }
+      t.textContent = mot; t.style.lineHeight = ""; reduire(10.5);
+      if (t.offsetWidth > place) { /* mot très long : coupé au milieu avec un tiret, sur deux lignes, sans rien cacher */
+        var m = Math.ceil(mot.length / 2); t.innerHTML = esc(mot.slice(0, m)) + "-<br>" + esc(mot.slice(m)); t.style.lineHeight = "1.15"; reduire(7);
+      }
+    });
+  }
+  window.addEventListener("resize", function () { setTimeout(ajusterEnv, 150); });
   async function runGame(intro) {
     var myG = G; skipNames(); ui.prevSc = {}; G.view().players.forEach(function (p) { ui.prevSc[p.id] = p.score; });
     buildRoom(); shownHints = 0; Cine.set("think");
@@ -5344,10 +5356,10 @@
     for (var k = 0; k < todo.length; k++) {
       var p = todo[k], env = G.myEnvelope(p.id); await handover(p, "Ouvrez votre enveloppe et choisissez votre mot secret.");
       $("#priv").textContent = "Manche " + v.round + " : " + (meta.multi ? p.name + ", ouvrez" : "ouvrez") + " votre enveloppe."; lmPrep(); /* le dictionnaire servira au mot personnel et aux indices */
-      rv.className = "on"; rv.innerHTML = '<h3 class="center">Votre enveloppe (privée)</h3><p class="center mut" style="margin:2px">Choisissez le mot que vous allez défendre.</p><div class="env">' + env.map(function (w, i) { return '<div class="envl" data-w="' + esc(w) + '" style="animation-delay:' + i * 0.12 + 's;' + (w.length > 11 ? 'font-size:.72rem;' : w.length > 8 ? 'font-size:.85rem;' : '') + 'background:linear-gradient(160deg,' + cols[i % 5] + ',#ffffff88)">' + esc(w) + "</div>"; }).join("") + "</div><div class=\"center\" style=\"margin-top:8px\"><input id=\"cw\" type=\"text\" maxlength=\"24\" placeholder=\"Créer mon propre mot…\" style=\"width:46%;padding:8px\"> " + ((srv.stt ? navigator.mediaDevices && window.isSecureContext : WebSR) ? "<button class=\"ghost\" id=\"cwmic\" title=\"Dicter mon mot\">🎤 Dicter</button> " : "") + "<button class=\"ghost\" id=\"cwb\">Choisir ce mot</button> <button class=\"ghost\" id=\"rr\">Autre enveloppe</button></div><p id=\"cwm\" class=\"mut center\" style=\"margin:4px;min-height:1.2em\"></p>";
+      rv.className = "on"; rv.innerHTML = '<h3 class="center">Votre enveloppe (privée)</h3><p class="center mut" style="margin:2px">Choisissez le mot que vous allez défendre.</p><div class="env">' + env.map(function (w, i) { return '<div class="envl" data-w="' + esc(w) + '" style="animation-delay:' + i * 0.12 + 's;' + 'background:linear-gradient(160deg,' + cols[i % 5] + ',#ffffff88)"><span class="envt">' + esc(w) + "</span></div>"; }).join("") + "</div><div class=\"center\" style=\"margin-top:8px\"><input id=\"cw\" type=\"text\" maxlength=\"24\" placeholder=\"Créer mon propre mot…\" style=\"width:46%;padding:8px\"> " + ((srv.stt ? navigator.mediaDevices && window.isSecureContext : WebSR) ? "<button class=\"ghost\" id=\"cwmic\" title=\"Dicter mon mot\">🎤 Dicter</button> " : "") + "<button class=\"ghost\" id=\"cwb\">Choisir ce mot</button> <button class=\"ghost\" id=\"rr\">Autre enveloppe</button></div><p id=\"cwm\" class=\"mut center\" style=\"margin:4px;min-height:1.2em\"></p>";
       if (meta.multi && k === 0) say(MC.envelope);
       var w = await new Promise(function (res) {
-        document.querySelectorAll(".envl").forEach(function (e) { e.onclick = function () { if (Mic.on && Mic.stop) Mic.stop(); res(e.dataset.w); }; });
+        document.querySelectorAll(".envl").forEach(function (e) { e.onclick = function () { if (Mic.on && Mic.stop) Mic.stop(); res(e.dataset.w); }; }); ajusterEnv();
         $("#rr").onclick = function () { try { if (!G.reroll(p.id).ok) { $("#cwm").textContent = "Une seule nouvelle enveloppe par manche."; return; } } catch (er) { return; } Aud.play("env"); var ne = G.myEnvelope(p.id); document.querySelectorAll(".envl").forEach(function (e, i) { if (ne[i]) { e.dataset.w = ne[i]; e.textContent = ne[i]; } }); };
         var go = async function () { var t = $("#cw").value, m = $("#cwm"); if (!t.trim()) return; m.textContent = lmMsg(); var r = await lookupWord(t); if (!r.ok) { m.textContent = r.msg || "Mot inconnu."; return; } m.textContent = ""; res(r.word); };
         $("#cwb").onclick = go;
