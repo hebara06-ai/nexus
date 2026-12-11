@@ -5267,6 +5267,41 @@
   function stopTimer() { clearTicker(); document.body.classList.remove("urgent"); var t = $("#timer"); if (t) { t.textContent = "—"; t.className = ""; } var b = $("#hB"); if (b) b.style.width = "0"; }
   function expirer() { ui.expired = true; if (ui.pending) { ui.expired = false; var p = ui.pending; ui.pending = null; p({ type: "timeout" }); } }
 
+  /* ---- Démonstration animée des règles (ajout) : pendant que Hadès explique, un exemple de partie se joue sur le plateau.
+     Les pourcentages de l'exemple sont inventés pour illustrer ; le bouton « Passer les règles » lance la partie tout de suite. ---- */
+  var Demo = {
+    el: null, passe: false,
+    dur: [8000, 10000, 13000, 9000, 8000, 8000],
+    ouvrir: function (surPasser) {
+      this.fermer(); this.passe = false; var b = $("#mid"); if (!b) return;
+      var d = document.createElement("div"); d.className = "dm"; d.innerHTML = '<span class="dmtag">EXEMPLE DE PARTIE</span><button class="ghost sm dmskip" id="dmSkip">Passer les règles ›</button><div class="dmsc" id="dmSc"></div>';
+      b.style.position = "relative"; b.appendChild(d); this.el = d; var self = this;
+      $("#dmSkip").onclick = function () { self.passe = true; Aud.play("tick"); if (surPasser) surPasser(); };
+    },
+    fermer: function () { if (this.el && this.el.parentNode) this.el.parentNode.removeChild(this.el); this.el = null; },
+    /* a(t) : élément qui apparaît après t secondes */
+    scene: function (i) {
+      var c = $("#dmSc"); if (!c) return;
+      function a(t, h, cls) { return '<div class="dmap ' + (cls || "") + '" style="animation-delay:' + t + 's">' + h + "</div>"; }
+      function carte(t, h, cls) { return '<span class="dmap dmcrd ' + (cls || "") + '" style="animation-delay:' + t + 's">' + h + "</span>"; }
+      function barre(t, mot, p, or) { return a(t, '<div class="dmrow"><b class="dmmot">' + mot + '</b><div class="dmbar"><i class="' + (or ? "or" : "") + '" style="width:' + p + '%;animation-delay:' + (t + 0.3) + 's"></i></div><b class="dmpc">' + p + " %</b></div>"); }
+      var S = [
+        '<h4>1. L\'enveloppe</h4>' + a(0.3, '<div class="dmbig">✉️</div>') + '<div>' + ["Plage", "Volcan", "Piano", "Forêt", "Lune"].map(function (w, k) { return carte(1.2 + k * 0.5, w, k === 0 ? "dmsel" : ""); }).join("") + "</div>" +
+          a(4.5, '<p>Athéna choisit en secret : <span class="dmcrd dmsel">🔒 PLAGE</span></p>') + a(6, '<p class="mut">Personne d\'autre ne voit son mot.</p>'),
+        '<h4>2. Les indices</h4>' + a(0.3, "<p>Athéna donne des mots proches de PLAGE.<br>Le jeu affiche leur proximité :</p>") + barre(1.5, "Sable", 72) + barre(3.5, "Soleil", 54) + barre(5.5, "Château", 31) +
+          a(8, '<p class="mut">Plus le pourcentage est haut, plus l\'indice est proche du mot secret.</p>'),
+        '<h4>3. Le seuil de 95 %</h4>' + barre(0.5, "Vacances", 95, true) + a(2.2, '<p class="gold">✔ Seuil atteint : la phase d\'indices s\'arrête.</p>') + a(4, "<p>Les autres répondent en secret…</p>") +
+          '<div>' + carte(6, "Orion : <b>PLAGE</b> ✔", "dmok") + carte(7.2, "Nova : <b>OCÉAN</b> ✘", "dmko") + carte(8.4, "Atlas : <b>PLAGE</b> ✔", "dmok") + "</div>" + a(10, '<p class="mut">Les réponses sont révélées en même temps.</p>'),
+        '<h4>4. Les points</h4>' + '<div>' + carte(0.5, "Orion <b class='gold'>+1</b>", "dmok") + carte(1.2, "Atlas <b class='gold'>+1</b>", "dmok") + "</div>" +
+          a(2.5, "<p>Si personne ne trouve, Athéna marque <b>1</b>, puis <b>2</b>, puis <b>3</b> points.</p>") + '<div>' + carte(5, "Manche 2 : points <b class='gold'>× 2</b>") + carte(6, "Manche 3 : points <b class='gold'>× 3</b>") + "</div>",
+        '<h4>5. Le joker</h4>' + a(0.4, '<div class="dmbig">🃏</div>') + a(1.5, "<p>Vous êtes bloqué ? Achetez un joker : <b class='gold'>−2 points</b>.</p>") + barre(3.5, "Serviette", 97, true) + a(5.5, '<p class="mut">Un indice très proche, rien que pour vous.</p>'),
+        '<h4>6. L\'art du jeu</h4>' + barre(0.5, "Coquillage", 95, true) + a(2.2, "<p>Assez proche pour être validé…</p>") + a(3.6, "<p>…mais assez ambigu pour que personne ne trouve.</p>") + a(5.2, '<p><span class="dmcrd dmsel">Athéna garde son secret : <b class="gold">+1</b></span></p>')
+      ];
+      c.innerHTML = '<div class="dmet">' + S.map(function (x, k) { return '<i class="' + (k <= i ? "on" : "") + '"></i>'; }).join("") + "</div>" + S[i];
+    },
+    /* attend au moins le temps de l'animation, ou la fin si l'on passe */
+    attendre: async function (ms) { var f = Date.now() + ms; while (Date.now() < f && !this.passe && !ui.abort) await sleep(200); }
+  };
   async function runGame(intro) {
     var myG = G; skipNames(); ui.prevSc = {}; G.view().players.forEach(function (p) { ui.prevSc[p.id] = p.score; });
     buildRoom(); shownHints = 0; Cine.set("think");
@@ -5279,9 +5314,13 @@
         await say(mood === 0 ? pick(["Parfait. J'aime les joueurs déterminés.", "Excellent. Alors ne perdons pas de temps."]) : mood === 1 ? "C'est tout à fait normal. Respirez, prenez votre temps : je vous guiderai à chaque étape." : "Bienvenue parmi nous. Je vais tout vous expliquer, tranquillement.");
         if (mood === 2) heard = 0;
         if (!heard) {
-          await say("Voici les règles."); for (var ri = 0; ri < MC.rules.length && !ui.abort; ri++) { await say(MC.rules[ri]); await sleep(500); }
+          Demo.ouvrir(function () { Voice.flush(); }); Demo.scene(0);
+          await say("Voici les règles. Regardez l'exemple sur le plateau.");
+          for (var ri = 0; ri < MC.rules.length && !ui.abort && !Demo.passe; ri++) { Demo.scene(ri); var t0 = Date.now(); await say(MC.rules[ri]); if (Demo.passe) break; await Demo.attendre(Demo.dur[ri] - (Date.now() - t0)); await sleep(500); }
+          var passeR = Demo.passe; Demo.fermer();
           try { sessionStorage.setItem("nx_rules", "1"); } catch (e) {}
-          if (!ui.abort && await ask("Tout est clair pour vous ?", ["C'est parti !", "Répétez, s'il vous plaît"], { syn: [/(parti|oui|clair|ok|d accord|allez)/, /(repet| non |pas compris|pas clair|pas tout compris|encore)/] }) === 1) { await say("Bien sûr. Je reprends l'essentiel."); await say(MC.rules[1]); await sleep(400); await say(MC.rules[2]); await sleep(400); await say(MC.rules[3]); await say("Et surtout : amusez-vous."); }
+          if (passeR) { if (!ui.abort) await say("Très bien. Commençons directement."); }
+          else if (!ui.abort && await ask("Tout est clair pour vous ?", ["C'est parti !", "Répétez, s'il vous plaît"], { syn: [/(parti|oui|clair|ok|d accord|allez)/, /(repet| non |pas compris|pas clair|pas tout compris|encore)/] }) === 1) { Demo.ouvrir(function () { Voice.flush(); }); await say("Bien sûr. Je reprends l'essentiel."); for (var rj = 1; rj <= 3 && !ui.abort && !Demo.passe; rj++) { Demo.scene(rj); var t1 = Date.now(); await say(MC.rules[rj]); await Demo.attendre(Demo.dur[rj] - (Date.now() - t1)); await sleep(400); } Demo.fermer(); if (!ui.abort) await say("Et surtout : amusez-vous."); }
         } else await say("Petit rappel : trouvez le mot caché grâce aux indices, et défendez le vôtre. Bonne chance.");
         if (ui.abort) return; Cine.set("think"); }
       while (!ui.abort && G === myG) {
@@ -5305,7 +5344,7 @@
     for (var k = 0; k < todo.length; k++) {
       var p = todo[k], env = G.myEnvelope(p.id); await handover(p, "Ouvrez votre enveloppe et choisissez votre mot secret.");
       $("#priv").textContent = "Manche " + v.round + " : " + (meta.multi ? p.name + ", ouvrez" : "ouvrez") + " votre enveloppe."; lmPrep(); /* le dictionnaire servira au mot personnel et aux indices */
-      rv.className = "on"; rv.innerHTML = '<h3 class="center">Votre enveloppe (privée)</h3><p class="center mut" style="margin:2px">Choisissez le mot que vous allez défendre.</p><div class="env">' + env.map(function (w, i) { return '<div class="envl" data-w="' + esc(w) + '" style="animation-delay:' + i * 0.12 + 's;background:linear-gradient(160deg,' + cols[i % 5] + ',#ffffff88)">' + esc(w) + "</div>"; }).join("") + "</div><div class=\"center\" style=\"margin-top:8px\"><input id=\"cw\" type=\"text\" maxlength=\"24\" placeholder=\"Créer mon propre mot…\" style=\"width:46%;padding:8px\"> " + ((srv.stt ? navigator.mediaDevices && window.isSecureContext : WebSR) ? "<button class=\"ghost\" id=\"cwmic\" title=\"Dicter mon mot\">🎤 Dicter</button> " : "") + "<button class=\"ghost\" id=\"cwb\">Choisir ce mot</button> <button class=\"ghost\" id=\"rr\">Autre enveloppe</button></div><p id=\"cwm\" class=\"mut center\" style=\"margin:4px;min-height:1.2em\"></p>";
+      rv.className = "on"; rv.innerHTML = '<h3 class="center">Votre enveloppe (privée)</h3><p class="center mut" style="margin:2px">Choisissez le mot que vous allez défendre.</p><div class="env">' + env.map(function (w, i) { return '<div class="envl" data-w="' + esc(w) + '" style="animation-delay:' + i * 0.12 + 's;' + (w.length > 11 ? 'font-size:.72rem;' : w.length > 8 ? 'font-size:.85rem;' : '') + 'background:linear-gradient(160deg,' + cols[i % 5] + ',#ffffff88)">' + esc(w) + "</div>"; }).join("") + "</div><div class=\"center\" style=\"margin-top:8px\"><input id=\"cw\" type=\"text\" maxlength=\"24\" placeholder=\"Créer mon propre mot…\" style=\"width:46%;padding:8px\"> " + ((srv.stt ? navigator.mediaDevices && window.isSecureContext : WebSR) ? "<button class=\"ghost\" id=\"cwmic\" title=\"Dicter mon mot\">🎤 Dicter</button> " : "") + "<button class=\"ghost\" id=\"cwb\">Choisir ce mot</button> <button class=\"ghost\" id=\"rr\">Autre enveloppe</button></div><p id=\"cwm\" class=\"mut center\" style=\"margin:4px;min-height:1.2em\"></p>";
       if (meta.multi && k === 0) say(MC.envelope);
       var w = await new Promise(function (res) {
         document.querySelectorAll(".envl").forEach(function (e) { e.onclick = function () { if (Mic.on && Mic.stop) Mic.stop(); res(e.dataset.w); }; });

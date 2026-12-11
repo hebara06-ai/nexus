@@ -289,9 +289,14 @@
     }
     function suite(f, der) { var b = $("#mnext"); b.style.display = ""; if (der) b.textContent = "Résultat"; b.onclick = function () { A.Voice.flush(); f(); }; try { b.scrollIntoView({ block: "nearest" }); } catch (e) {} }
     function melange(o) { return mel(o.map(function (t, i) { return { t: t, i: i }; })); }
+    /* Denise lit les réponses affichées, dans l'ordre de l'écran (ou la liste donnée) ; elle s'arrête dès qu'on a répondu. */
+    function lireChoix(s, sel, liste) {
+      sel = sel || "[data-c]"; var L = liste || [].slice.call(document.querySelectorAll(sel)).map(function (b) { return b.textContent.trim(); }), i = 0;
+      return (function suiv() { var b = document.querySelector(sel); if (s !== session || i >= L.length || !b || b.disabled) return Promise.resolve(); return Promise.resolve(A.dire(L[i++])).then(suiv); })();
+    }
 
     function jouer(id) {
-      if (window.NXModes.v3 && !MODES.some(function (x) { return x.id === id; })) { var s3 = ++session; A.Aud.init(); A.Voice.flush(); A.Cine.set("menu"); return window.NXModes.v3.jouer(id, { A: A, $: $, s: s3, n: niv(), session: function () { return session; }, cadre: cadre, pil: pil, txt: txt, choix: choix, bloquer: bloquer, verdict: verdict, suite: suite, melange: melange, bilan: bilan, tirer: tirer, accueil: accueil, rejouer: jouer }); }
+      if (window.NXModes.v3 && !MODES.some(function (x) { return x.id === id; })) { var s3 = ++session; A.Aud.init(); A.Voice.flush(); A.Cine.set("menu"); return window.NXModes.v3.jouer(id, { A: A, $: $, s: s3, n: niv(), session: function () { return session; }, cadre: cadre, pil: pil, txt: txt, choix: choix, bloquer: bloquer, verdict: verdict, suite: suite, melange: melange, lire: lireChoix, bilan: bilan, tirer: tirer, accueil: accueil, rejouer: jouer }); }
       var m = MODES.filter(function (x) { return x.id === id; })[0], s = ++session, n = niv(), k = 0, pts = 0, max = N, pile = null;
       A.Aud.init(); A.Voice.flush(); A.Cine.set("menu");
       if (id === "survie") return survie(m, s, n); if (id === "clm") return clm(m, s, n);
@@ -301,7 +306,7 @@
       function tete() { return pil("Manche", (k + 1) + " / " + total) + pil("Score", pts + " / " + max); }
       function apres() { if (s !== session) return; k++; if (k >= total) bilan(m, pts, " / " + max, pts / max, n); else tour(); }
       function qcm(titre, o, x, dit, bonne) {
-        cadre(m, tete(), txt(titre) + choix(melange(o))); A.dire(dit);
+        cadre(m, tete(), txt(titre) + choix(melange(o))); Promise.resolve(A.dire(dit)).then(function () { return lireChoix(s); });
         document.querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () { var c = +b.dataset.c, ok = c === 0; if (ok) pts++; A.Voice.flush(); bloquer(0, c); verdict(ok, bonne || (ok ? "" : "Réponse : " + o[0]), esc(x || "")); suite(apres, k === total - 1); }; });
       }
       function tour() {
@@ -315,13 +320,14 @@
       function vf() {
         var Q = A.quizPick(n), vrai = Math.random() < 0.5, p = vrai ? 0 : 1 + Math.floor(Math.random() * (Q.o.length - 1));
         cadre(m, tete(), txt(esc(Q.q)) + '<p class="mut" style="margin:4px 0 0;font-size:.85rem">Réponse proposée :</p><p class="gold" style="font-size:1.2rem;margin:2px 0 6px">« ' + esc(Q.o[p]) + ' »</p>' + '<div class="row" style="justify-content:center;gap:10px;margin:10px 0"><button data-c="1" style="padding:12px 30px;font-size:1.1rem">Vrai</button><button class="ghost" data-c="0" style="padding:12px 30px;font-size:1.1rem">Faux</button></div>');
-        Promise.resolve(A.dire(Q.q)).then(function () { if (s === session && $("[data-c]") && !$("[data-c]").disabled) A.dire("Vrai ou faux ?"); });
+        var enJeu = function () { return s === session && $("[data-c]") && !$("[data-c]").disabled; };
+        Promise.resolve(A.dire(Q.q)).then(function () { if (enJeu()) return A.dire(Q.o[p]); }).then(function () { if (enJeu()) A.dire("Vrai ou faux ?"); });
         document.querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () { var c = +b.dataset.c, ok = (c === 1) === vrai; if (ok) pts++; A.Voice.flush(); bloquer(vrai ? 1 : 0, c); verdict(ok, "Réponse : " + Q.o[0], esc(Q.x || "")); suite(apres, k === total - 1); }; });
       }
       function qui(e) {
         var vu = 1, o = melange(e.o);
         cadre(m, tete(), '<div id="mind"></div><button class="ghost sm" id="mplus" style="margin:6px 0">💡 Indice suivant</button>' + choix(o));
-        function aff() { $("#mind").innerHTML = e.ind.slice(0, vu).map(function (t, i) { return '<p style="margin:6px 4px;font-size:1.12rem;color:' + (i === vu - 1 ? "#fff" : "#cbb") + '">' + (i + 1) + ". " + esc(t) + "</p>"; }).join("") + '<p class="mut" style="margin:4px 0;font-size:.85rem">Bonne réponse maintenant : ' + (5 - vu) + (vu < 4 ? " points" : " point") + "</p>"; if (vu === 4) $("#mplus").style.display = "none"; A.Voice.flush(); A.dire(e.ind[vu - 1]); }
+        function aff() { $("#mind").innerHTML = e.ind.slice(0, vu).map(function (t, i) { return '<p style="margin:6px 4px;font-size:1.12rem;color:' + (i === vu - 1 ? "#fff" : "#cbb") + '">' + (i + 1) + ". " + esc(t) + "</p>"; }).join("") + '<p class="mut" style="margin:4px 0;font-size:.85rem">Bonne réponse maintenant : ' + (5 - vu) + (vu < 4 ? " points" : " point") + "</p>"; if (vu === 4) $("#mplus").style.display = "none"; A.Voice.flush(); var lu = vu; Promise.resolve(A.dire(e.ind[vu - 1])).then(function () { if (lu === 1 && vu === 1) return lireChoix(s); }); }
         aff(); $("#mplus").onclick = function () { if (vu < 4) { vu++; aff(); } };
         document.querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () { var c = +b.dataset.c, ok = c === 0, g = 5 - vu; if (ok) pts += g; A.Voice.flush(); bloquer(0, c); $("#mplus").style.display = "none"; verdict(ok, (ok ? "+" + g + (g > 1 ? " points" : " point") + " : " : "Réponse : ") + e.o[0], e.ind.slice(vu).map(esc).join(" ")); suite(apres, k === total - 1); }; });
       }
@@ -333,7 +339,7 @@
       function ordre(titre, L, val, dit) {
         var pris = [], bon = L.slice().sort(function (a, b) { return a.v - b.v; }), aff = mel(L);
         cadre(m, tete(), txt(esc(titre)) + '<p class="mut" style="margin:2px 0 6px;font-size:.88rem">Touchez-les dans l\'ordre. Touchez de nouveau pour annuler.</p><div id="mor" style="display:grid;gap:7px;max-width:500px;margin:0 auto">' + aff.map(function (d, i) { return '<button class="ghost" data-or="' + i + '" style="padding:11px;font-size:1.05rem;text-align:left"><b class="gold" style="display:inline-block;min-width:1.6em"></b>' + esc(d.t) + "</button>"; }).join("") + '</div><button id="mval" style="margin-top:10px;padding:10px 26px" disabled>Valider</button>');
-        A.dire(dit); var B = [].slice.call(document.querySelectorAll("[data-or]"));
+        Promise.resolve(A.dire(dit)).then(function () { return lireChoix(s, "[data-or]"); }); var B = [].slice.call(document.querySelectorAll("[data-or]"));
         function maj() { B.forEach(function (b, i) { var r = pris.indexOf(i); b.querySelector("b").textContent = r >= 0 ? r + 1 : ""; b.style.borderColor = r >= 0 ? "#e9c46a" : ""; }); $("#mval").disabled = pris.length !== L.length; }
         B.forEach(function (b, i) { b.onclick = function () { var r = pris.indexOf(i); if (r >= 0) pris.splice(r, 1); else pris.push(i); A.Aud.play("tick"); maj(); }; });
         $("#mval").onclick = function () {
@@ -361,7 +367,7 @@
       var pts = 0;
       function tour() {
         if (s !== session) return; var niveau = Math.min(8, n + Math.floor(pts / 5)), Q = A.quizPick(niveau);
-        cadre(m, pil("Série", pts) + pil("Niveau", niveau), txt(esc(Q.q)) + choix(melange(Q.o))); A.dire(pts ? Q.q : "Une seule erreur, et tout s'arrête. " + Q.q);
+        cadre(m, pil("Série", pts) + pil("Niveau", niveau), txt(esc(Q.q)) + choix(melange(Q.o))); Promise.resolve(A.dire(pts ? Q.q : "Une seule erreur, et tout s'arrête. " + Q.q)).then(function () { return lireChoix(s); });
         document.querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () { var c = +b.dataset.c, ok = c === 0; if (ok) pts++; A.Voice.flush(); bloquer(0, c); verdict(ok, ok ? "" : "Réponse : " + Q.o[0], esc(Q.x || "")); suite(function () { if (s !== session) return; if (ok) tour(); else bilan(m, pts, pts > 1 ? " bonnes réponses" : " bonne réponse", Math.min(1, pts / 10), n); }, !ok); }; });
       }
       tour();
@@ -388,6 +394,7 @@
   /* Textes lus par Denise, pour fabriquer_quiz_voix.js. */
   /* Modes de modes_v3.js ajoutés à la suite, s'il est chargé. */
   function tousModes() { var v = window.NXModes && window.NXModes.v3; return v ? MODES.concat(v.modes) : MODES; }
-  function textes() { var t = PHRASES.slice(); if (window.NXModes.v3) t = t.concat(window.NXModes.v3.textes()); D.qui.forEach(function (e) { t = t.concat(e.ind); }); D.devin.forEach(function (e) { t.push(e.q); }); D.listes.forEach(function (e) { t.push(e.q); }); return t; }
+  function textes() { var t = PHRASES.slice(); if (window.NXModes.v3) t = t.concat(window.NXModes.v3.textes());
+    /* réponses lues à voix haute */ D.intrus.concat(D.qui).concat(D.devin).forEach(function (e) { t = t.concat(e.o); }); D.dates.forEach(function (e) { t.push(e.t); }); D.listes.forEach(function (e) { e.e.forEach(function (x) { t.push(x.t); }); }); D.qui.forEach(function (e) { t = t.concat(e.ind); }); D.devin.forEach(function (e) { t.push(e.q); }); D.listes.forEach(function (e) { t.push(e.q); }); return t; }
   window.NXModes = { ouvrir: ouvrir, donnees: D, modes: MODES, textes: textes, quatreDates: quatreDates };
 })();

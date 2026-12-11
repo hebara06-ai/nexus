@@ -259,7 +259,7 @@
     function tete() { return O.pil("Manche", (k + 1) + " / " + total) + O.pil("Score", pts + " / " + max); }
     function apres() { if (!vivant()) return; k++; if (k >= total) O.bilan(m, pts, " / " + max, pts / max, n); else tour(); }
     function qcm(haut, o, x, dit, pre) {
-      O.cadre(m, tete(), haut + O.choix(O.melange(o))); if (dit) A.dire(dit); if (pre) pre();
+      O.cadre(m, tete(), haut + O.choix(O.melange(o))); if (dit) Promise.resolve(A.dire(dit)).then(function () { return O.lire(s); }); if (pre) pre();
       document.querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () { var c = +b.dataset.c, ok = c === 0; if (ok) pts++; A.Voice.flush(); O.bloquer(0, c); O.verdict(ok, ok ? "" : "Réponse : " + o[0], esc(x || "")); O.suite(apres, k === total - 1); }; });
     }
     function proches(L, e, cle) { return mel(L.filter(function (x) { return x !== e; })).sort(function (a, b) { return Math.abs(a.n - e.n) - Math.abs(b.n - e.n); }).slice(0, 3).map(function (x) { return x[cle]; }); }
@@ -280,7 +280,7 @@
         '<p class="mut" id="mpts" style="margin:4px 0;font-size:.85rem"></p><button class="ghost sm" id="mplus">🔍 Révéler plus</button>' + O.choix(O.melange(e.o)));
       var C = [].slice.call(document.querySelectorAll("#mcases div"));
       function aff() { for (var i = 0; i < paliers[st]; i++) C[ordre[i]].style.visibility = "hidden"; $("#mpts").textContent = "Bonne réponse maintenant : " + (4 - st) + (st < 3 ? " points" : " point"); if (st === 3) $("#mplus").style.display = "none"; }
-      aff(); A.dire(PH.image); $("#mplus").onclick = function () { if (st < 3) { st++; A.Aud.play("tick"); aff(); } };
+      aff(); Promise.resolve(A.dire(PH.image)).then(function () { return O.lire(s); }); $("#mplus").onclick = function () { if (st < 3) { st++; A.Aud.play("tick"); aff(); } };
       document.querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () { var c = +b.dataset.c, ok = c === 0, g = 4 - st; if (ok) pts += g; A.Voice.flush(); O.bloquer(0, c); C.forEach(function (x) { x.style.visibility = "hidden"; }); $("#mplus").style.display = "none"; O.verdict(ok, (ok ? "+" + g + (g > 1 ? " points" : " point") + " : " : "Réponse : ") + e.o[0], ""); O.suite(apres, k === total - 1); }; });
     }
     function son(e) {
@@ -288,10 +288,10 @@
       function jouerAir() {
         if (!A.Aud.ctx) return; var t = 0, b = 60 / e.bpm; A.Aud.setDuck(0.1);
         notes(e.notes).forEach(function (x) { A.Aud.tone(x.f, Math.max(0.12, x.d * b * 0.92), "triangle", 0.4, 0.15 + t); t += x.d * b; });
-        clearTimeout(fin); fin = setTimeout(function () { A.Aud.setDuck(1); }, (t + 0.6) * 1000);
+        clearTimeout(fin); fin = setTimeout(function () { A.Aud.setDuck(1); }, (t + 0.6) * 1000); return t + 0.15;
       }
       qcm(O.txt("🎵 " + esc(PH.son)) + '<button class="ghost sm" id="mrej">🔊 Réécouter</button>', o, "", "", function () {
-        $("#mrej").onclick = jouerAir; Promise.resolve(A.dire(PH.son)).then(function () { if (vivant()) jouerAir(); });
+        $("#mrej").onclick = jouerAir; Promise.resolve(A.dire(PH.son)).then(function () { if (vivant()) { var d = jouerAir() || 0; return new Promise(function (r) { setTimeout(r, d * 1000 + 400); }); } }).then(function () { return O.lire(s); });
       });
     }
     function enq() {
@@ -301,7 +301,7 @@
           return '<button class="ghost" data-c="' + i + '" style="padding:9px 6px;text-align:center"><b>' + esc(x.nom) + '</b><br><span style="font-size:.85rem"><span style="display:inline-block;width:.8em;height:.8em;border-radius:50%;background:' + MANTEAUX[x.m].h + '"></span> manteau ' + MANTEAUX[x.m].c + "<br>" +
             E.tr.map(function (t) { return x[t.id] ? t.aff : '<span class="mut">sans ' + t.aff.replace(/^\S+ /, "") + "</span>"; }).join("<br>") + "</span></button>";
         }).join("") + "</div>");
-      (function lire() { if (!vivant() || dits > E.ind.length) return; var t = dits ? E.ind[dits - 1] : PH.enq; dits++; Promise.resolve(A.dire(t)).then(lire); })();
+      (function lire() { if (vivant() && dits === E.ind.length + 1) { dits++; O.lire(s, null, E.S.map(function (x) { return x.nom; })); } if (!vivant() || dits > E.ind.length) return; var t = dits ? E.ind[dits - 1] : PH.enq; dits++; Promise.resolve(A.dire(t)).then(lire); })();
       document.querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () { var c = +b.dataset.c, ok = c === E.cou; dits = 99; if (ok) pts++; A.Voice.flush(); O.bloquer(E.cou, c); O.verdict(ok, ok ? "" : "Le coupable : " + E.S[E.cou].nom, ""); O.suite(apres, k === total - 1); }; });
     }
     function memoire() {
@@ -324,7 +324,7 @@
       function tourD() {
         if (!vivant()) return; var j = q % 2, Q = A.quizPick(n);
         O.cadre(m, O.pil("Joueur 1", sc[0]) + O.pil("Joueur 2", sc[1]) + O.pil("Question", (q + 1) + " / " + T), '<p class="gold" style="font-size:1.2rem;margin:6px 0">' + (j ? "🔵 Joueur 2" : "🔴 Joueur 1") + ", à vous !</p>" + O.txt(esc(Q.q)) + O.choix(O.melange(Q.o)));
-        Promise.resolve(A.dire(j ? PH.j2 : PH.j1)).then(function () { if (vivant() && $("[data-c]") && !$("[data-c]").disabled) A.dire(Q.q); });
+        Promise.resolve(A.dire(j ? PH.j2 : PH.j1)).then(function () { if (vivant() && $("[data-c]") && !$("[data-c]").disabled) return A.dire(Q.q); }).then(function () { return O.lire(s); });
         document.querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () { var c = +b.dataset.c, ok = c === 0; if (ok) sc[j]++; A.Voice.flush(); O.bloquer(0, c); O.verdict(ok, ok ? "" : "Réponse : " + Q.o[0], esc(Q.x || "")); q++; O.suite(q >= T ? finD : tourD, q >= T); }; });
       }
       function finD() {
@@ -340,7 +340,7 @@
       function tourB() {
         if (!vivant()) return; var niveau = Math.min(8, n + Math.floor(coups / 3)), Q = A.quizPick(niveau);
         O.cadre(m, O.pil("Vies", vies ? Array(vies + 1).join("❤️") : "0") + O.pil("Niveau", niveau), barre() + O.txt(esc(Q.q)) + O.choix(O.melange(Q.o)));
-        Promise.resolve(coups || vies < 3 ? null : A.dire(PH.boss)).then(function () { if (vivant() && $("[data-c]") && !$("[data-c]").disabled) A.dire(Q.q); });
+        Promise.resolve(coups || vies < 3 ? null : A.dire(PH.boss)).then(function () { if (vivant() && $("[data-c]") && !$("[data-c]").disabled) return A.dire(Q.q); }).then(function () { return O.lire(s); });
         document.querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () {
           var c = +b.dataset.c, ok = c === 0; A.Voice.flush(); O.bloquer(0, c); if (ok) { pv--; coups++; } else vies--;
           O.verdict(ok, ok ? "" : "Réponse : " + Q.o[0], esc(Q.x || ""), true); A.dire(ok ? (pv ? PH.touche : PH.vaincu) : (vies ? PH.vie : PH.perdu));
@@ -354,6 +354,7 @@
     if (id === "image") pile = O.tirer(A, id, D.images, n, total); if (id === "son") pile = O.tirer(A, id, D.melodies, n, total);
     tour();
   }
-  function textes() { var t = []; for (var c in PH) t.push(PH[c]); D.trajets.forEach(function (e) { t.push(questionCarte(e)); }); return t.concat(phrasesEnquete()); }
+  function textes() { var t = []; for (var c in PH) t.push(PH[c]); D.trajets.forEach(function (e) { t.push(questionCarte(e)); }); t = t.concat(DIRS, SUSPECTS); D.drapeaux.forEach(function (e) { t.push(e.o); }); D.images.forEach(function (e) { t = t.concat(e.o); }); D.melodies.forEach(function (e) { t.push(e.t); });
+    return t.concat(phrasesEnquete()); }
   M.v3 = { modes: NOUVEAUX, jouer: jouer, donnees: D, textes: textes, angle: angle, enquete: enquete, svgDrapeau: svgDrapeau, notes: notes, VILLES: VILLES };
 })();

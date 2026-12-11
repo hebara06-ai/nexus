@@ -71,7 +71,7 @@ input[type=text]:focus{border-color:var(--gold2);box-shadow:0 0 0 3px rgba(200,1
 .chips span{display:inline-block;margin:3px 4px 0 0;padding:4px 11px;border:1px solid var(--gold);border-radius:99px;cursor:pointer;font-size:.88rem;background:rgba(200,16,46,.12)}
 #mic{min-width:84px;position:relative}#mic.rec{background:linear-gradient(180deg,#ff8d7f,var(--bad));color:#fff;animation:pulse 1s infinite}
 .env{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:9px;margin-top:10px}
-.envl{padding:20px 4px;text-align:center;border-radius:5px;font:700 1.05rem Cinzel,Georgia,serif;cursor:pointer;color:#10131f;border:1px solid rgba(255,255,255,.55);box-shadow:0 6px 16px rgba(0,0,0,.45);position:relative;animation:drop .6s both}.envl:before{content:"";position:absolute;left:0;right:0;top:0;height:46%;background:linear-gradient(160deg,rgba(255,255,255,.4),transparent);clip-path:polygon(0 0,100% 0,50% 100%)}
+.envl{padding:20px 4px;text-align:center;overflow-wrap:break-word;word-wrap:break-word;overflow:hidden;min-width:0;border-radius:5px;font:700 1.05rem Cinzel,Georgia,serif;cursor:pointer;color:#10131f;border:1px solid rgba(255,255,255,.55);box-shadow:0 6px 16px rgba(0,0,0,.45);position:relative;animation:drop .6s both}.envl:before{content:"";position:absolute;left:0;right:0;top:0;height:46%;background:linear-gradient(160deg,rgba(255,255,255,.4),transparent);clip-path:polygon(0 0,100% 0,50% 100%)}
 .envl:active{transform:scale(.94)}
 .rv{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:7px;margin-top:8px}
 .rv div{padding:8px;border-radius:10px;border:1px solid var(--line);text-align:center;animation:flip .55s both;background:rgba(22,3,8,.9);min-width:0}.rv .ok{border-color:var(--ok);background:rgba(63,212,155,.22);box-shadow:0 0 18px rgba(63,212,155,.5)}.rv b{display:block;font-size:1.02rem;overflow-wrap:anywhere}.rv small{color:var(--mut)}
@@ -711,6 +711,22 @@ html.petit #devil .dv-bg{filter:brightness(1.25) saturate(.8)}
 .oralP .av{width:28px;height:28px;font-size:.8rem}
 .oralP.on{background:linear-gradient(180deg,#3fd49b,#1f8a5f);color:#fff;border-color:#3fd49b}
 .oralP.on span::after{content:" ✔"}
+/* Démonstration animée des règles */
+.dm{position:absolute;top:0;left:0;right:0;bottom:0;z-index:30;border-radius:10px;background:radial-gradient(ellipse at 50% 25%,rgba(70,12,30,.96),rgba(12,2,8,.97));display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:44px 10px 10px;text-align:center;overflow-y:auto;color:#f3e6e6}
+.dmtag{position:absolute;top:9px;left:12px;font:700 .72rem Cinzel,Georgia,serif;letter-spacing:.12em;color:#e9c46a}
+#dmSkip{position:absolute!important;top:6px!important;right:8px!important;left:auto!important;z-index:2;margin:0!important}
+.dmsc{width:100%;max-width:520px;margin:auto}.dmsc h4{margin:4px 0 10px;font:700 1.25rem Cinzel,Georgia,serif;color:#e9c46a}.dmsc p{margin:6px 0;font-size:1.05rem;line-height:1.35}
+.dmet{display:flex;justify-content:center;gap:6px;margin-bottom:6px}.dmet i{width:22px;height:4px;border-radius:2px;background:rgba(255,255,255,.18)}.dmet i.on{background:#e9c46a}
+.dmap{opacity:0;animation:dmIn .6s ease forwards}
+@keyframes dmIn{from{opacity:0;transform:translateY(12px) scale(.95)}to{opacity:1;transform:none}}
+.dmcrd{display:inline-block;margin:4px;padding:8px 12px;border:1px solid rgba(200,16,46,.6);border-radius:8px;background:rgba(40,8,20,.9);font-size:1.02rem}
+.dmsel{border-color:#e9c46a;box-shadow:0 0 14px rgba(233,196,106,.55)}.dmok{border-color:#3c3}.dmko{border-color:#e33}
+.dmbig{font-size:3rem;line-height:1.1;animation:dmPulse 1.6s ease-in-out infinite}
+@keyframes dmPulse{50%{transform:scale(1.08)}}
+.dmrow{display:flex;align-items:center;gap:8px;margin:7px auto;width:94%;max-width:430px}.dmmot{min-width:6.2em;text-align:right;font-size:1.02rem}.dmpc{min-width:3.2em;text-align:left;color:#e9c46a}
+.dmbar{flex:1;height:14px;background:rgba(255,255,255,.1);border-radius:7px;overflow:hidden}
+.dmbar i{display:block;height:100%;background:linear-gradient(90deg,#b11,#f63);transform:scaleX(0);transform-origin:left;animation:dmBar 1.4s ease forwards}.dmbar i.or{background:linear-gradient(90deg,#c90,#ffe27a)}
+@keyframes dmBar{to{transform:scaleX(1)}}
 </style>
 </head>
 <body>
@@ -733,25 +749,25 @@ html.petit #devil .dv-bg{filter:brightness(1.25) saturate(.8)}
   window.addEventListener("error", function (e) { if (!e || (!e.message && !e.error)) return; rec((e.message || e.error) + " @ " + (e.filename || "") + ":" + (e.lineno || 0) + ":" + (e.colno || 0)); });
   window.addEventListener("unhandledrejection", function (e) { var r = e && e.reason; rec("Promesse rejetée : " + ((r && (r.stack || r.message)) || r)); });
 })();</script>
-<script src="lexicon.js?v=202612111911"></script>
-<script src="engine.js?v=202612111911"></script>
-<script src="reseau.js?v=202612111911"></script>
-<script src="contenu/vague1.js?v=202612111911"></script>
-<script src="contenu/vague2.js?v=202612111911"></script>
-<script src="contenu/vague3.js?v=202612111911"></script>
-<script src="contenu/vague4.js?v=202612111911"></script>
-<script src="contenu/vague5.js?v=202612111911"></script>
-<script src="contenu/vague6.js?v=202612111911"></script>
-<script src="contenu/vague7.js?v=202612111911"></script>
-<script src="contenu/vague8.js?v=202612111911"></script>
-<script src="contenu/vague9.js?v=202612111911"></script>
-<script src="contenu/vague0.js?v=202612111911"></script>
-<script src="contenu/vague10.js?v=202612111911"></script>
-<script src="contenu/vague11.js?v=202612111911"></script>
-<script src="contenu/vague12.js?v=202612111911"></script>
-<script src="contenu/modes.js?v=202612111911"></script>
-<script src="contenu/modes_v3.js?v=202612111911"></script>
-<script src="generateurs.js?v=202612111911"></script>
-<script src="app.js?v=202612111911"></script>
+<script src="lexicon.js?v=202612112009"></script>
+<script src="engine.js?v=202612112009"></script>
+<script src="reseau.js?v=202612112009"></script>
+<script src="contenu/vague1.js?v=202612112009"></script>
+<script src="contenu/vague2.js?v=202612112009"></script>
+<script src="contenu/vague3.js?v=202612112009"></script>
+<script src="contenu/vague4.js?v=202612112009"></script>
+<script src="contenu/vague5.js?v=202612112009"></script>
+<script src="contenu/vague6.js?v=202612112009"></script>
+<script src="contenu/vague7.js?v=202612112009"></script>
+<script src="contenu/vague8.js?v=202612112009"></script>
+<script src="contenu/vague9.js?v=202612112009"></script>
+<script src="contenu/vague0.js?v=202612112009"></script>
+<script src="contenu/vague10.js?v=202612112009"></script>
+<script src="contenu/vague11.js?v=202612112009"></script>
+<script src="contenu/vague12.js?v=202612112009"></script>
+<script src="contenu/modes.js?v=202612112009"></script>
+<script src="contenu/modes_v3.js?v=202612112009"></script>
+<script src="generateurs.js?v=202612112009"></script>
+<script src="app.js?v=202612112009"></script>
 </body>
 </html>
