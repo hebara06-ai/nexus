@@ -322,7 +322,7 @@
     function duel() {
       var sc = [0, 0], q = 0, T = 10;
       function tourD() {
-        if (!vivant()) return; var j = q % 2, Q = A.quizPick(n);
+        if (!vivant()) return; var j = q % 2, Q = (A.quizNeuf || A.quizPick)(n);
         O.cadre(m, O.pil("Joueur 1", sc[0]) + O.pil("Joueur 2", sc[1]) + O.pil("Question", (q + 1) + " / " + T), '<p class="gold" style="font-size:1.2rem;margin:6px 0">' + (j ? "🔵 Joueur 2" : "🔴 Joueur 1") + ", à vous !</p>" + O.txt(esc(Q.q)) + O.choix(O.melange(Q.o)));
         Promise.resolve(A.dire(j ? PH.j2 : PH.j1)).then(function () { if (vivant() && $("[data-c]") && !$("[data-c]").disabled) return A.dire(Q.q); }).then(function () { return O.lire(s); });
         document.querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () { var c = +b.dataset.c, ok = c === 0; if (ok) sc[j]++; A.Voice.flush(); O.bloquer(0, c); O.verdict(ok, ok ? "" : "Réponse : " + Q.o[0], esc(Q.x || "")); q++; O.suite(q >= T ? finD : tourD, q >= T); }; });
@@ -338,7 +338,7 @@
       var pv = 10, vies = 3, coups = 0;
       function barre() { return '<div style="max-width:420px;margin:6px auto"><div class="mut" style="font-size:.85rem">👑 Hadès</div><div style="height:14px;background:#311;border-radius:7px;overflow:hidden"><div style="height:100%;width:' + pv * 10 + '%;background:linear-gradient(90deg,#b11,#f63)"></div></div></div>'; }
       function tourB() {
-        if (!vivant()) return; var niveau = Math.min(8, n + Math.floor(coups / 3)), Q = A.quizPick(niveau);
+        if (!vivant()) return; var niveau = Math.min(8, n + Math.floor(coups / 3)), Q = (A.quizNeuf || A.quizPick)(niveau);
         O.cadre(m, O.pil("Vies", vies ? Array(vies + 1).join("❤️") : "0") + O.pil("Niveau", niveau), barre() + O.txt(esc(Q.q)) + O.choix(O.melange(Q.o)));
         Promise.resolve(coups || vies < 3 ? null : A.dire(PH.boss)).then(function () { if (vivant() && $("[data-c]") && !$("[data-c]").disabled) return A.dire(Q.q); }).then(function () { return O.lire(s); });
         document.querySelectorAll("[data-c]").forEach(function (b) { b.onclick = function () {
